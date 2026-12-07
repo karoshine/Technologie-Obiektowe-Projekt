@@ -162,3 +162,41 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: sekcja Osoby C z opisem klas etapu 2C, uzasadnieniem cyklu CRUD dla należności oraz wpisami w tabeli „Realizacja funkcji m1”.
 - `docs/BRANCHES.md`: wiersz gałęzi `m1-zamowienia-naleznosci`.
 - `docs/COMMITS.md`: szczegółowe opisy commitów etapu 2C.
+
+## Gałąź `m1-csv`
+
+### Etap 2D: CSV i dane przykładowe
+
+#### `feat(csv): add CsvMapper interface, generic CsvService and tests`
+
+- `CsvMapper<T>`: generyczny interfejs strategii mapowania między obiektem a wierszem CSV (`nazwaZbioru`, `naglowki`, `doWiersza`, `zWiersza`).
+- `CsvWiersz<T>` i `CsvImportException`: para `(numerWiersza, obiekt)` oraz wyjątek formatujący komunikat `plik <nazwa>, wiersz <N>: <przyczyna>`.
+- `CsvService`: generyczny eksport i import na Apache Commons CSV (separator `;`, UTF-8 z BOM przy eksporcie pod Excela, tolerowanie BOM przy imporcie, weryfikacja nagłówków i liczby kolumn).
+- testy: `CsvServiceTest` (4 przypadki: znaki specjalne `;`, `,`, `"`, polskie znaki, BOM, puste pola jako `null`, odczyt/zapis pliku oraz raportowanie numeru wiersza przy błędzie).
+
+#### `feat(csv): add CSV mappers for firms, price list, fairs and contracts`
+
+- `CsvZbior<T>`: rozszerzenie `CsvMapper<T>` o `kolejnoscImportu`, `pobierzDoEksportu` i `zapiszLubAktualizuj` (dodanie kolejnego zbioru w m2 wymaga tylko nowej klasy mappera).
+- `CsvPola`: wspólne parsowanie pól wymaganych i opcjonalnych, dat ISO `yyyy-MM-dd`, kwot z kropką dziesiętną, enumów oraz walidacja Bean Validation (`Validator`).
+- mappery po kluczach biznesowych: `BiuroCsvMapper`, `KlientCsvMapper`, `DostawcaCsvMapper` (przez serwisy firm), `CennikCsvMapper`, `TargiCsvMapper` (kontrola `dataOd <= dataDo`), `UmowaCsvMapper` (zachowanie numeru umowy i kontrola biura targów).
+- testy: `CsvMapperyPodstawoweTest` (6 przypadków round-trip `obiekt → wiersz → obiekt`).
+
+#### `feat(csv): add orders and receivables mappers with transactional import service`
+
+- `ZamowienieStoiskaCsvMapper`: upsert zamówień stoisk po numerze z zachowaniem numeracji z pliku i delegacją do `ZamowienieStoiskaService` (tworzy lub przelicza należności jak API).
+- `NaleznoscCsvMapper`: aktualizacja istniejących należności po numerze zamówienia (termin, status, data opłaty; nieznane zamówienie → błąd).
+- `CsvImportWynik` i `CsvSynchronizacjaService`: transakcyjny eksport i import pojedynczego zbioru oraz wszystkich 8 zbiorów naraz w wymaganej kolejności; błąd w dowolnym wierszu wycofuje całość.
+- testy: `CsvMapperyZamowienTest` (round-trip) oraz `CsvImportTest` z plikami w `src/test/resources/csv/*.csv` (pełny import, eksport + ponowny import upsert z identycznym raportem, wycofanie całej transakcji z podaniem wiersza błędu).
+
+#### `feat(csv): add CSV REST endpoints and startup seed data loader`
+
+- `CsvEksportWszystkoResponse` i `CsvController`: `GET /api/csv/{zbior}` (`Content-Disposition: attachment`), `POST /api/csv/{zbior}` (multipart), `POST /api/csv/eksport-wszystko` i `POST /api/csv/import-wszystko` (`./export/`).
+- `src/main/resources/seed/*.csv`: komplet danych przykładowych (1 biuro, 5 klientów z różnych branż, 2 dostawców `ZABUDOWA`, 6 pozycji cennika, 2 edycje targów pracy, 4 umowy, 6 zamówień stoisk, 6 należności z oboma statusami).
+- `SeedDataRunner`: `ApplicationRunner` ładujący dane przykładowe wyłącznie przy pustej bazie (`targi.seed.enabled`, wyłączone w testach).
+- testy: `CsvControllerTest` (`@WebMvcTest`, 4 przypadki) oraz `SeedDataRunnerTest` (`@SpringBootTest`).
+
+#### `docs: document CSV module, seed data and m1-csv branch`
+
+- `docs/DOKUMENTACJA.md`: sekcja Osoby D z opisem klas modułu CSV i uzasadnieniem wzorca Strategy oraz wpisy w tabeli „Realizacja funkcji m1”.
+- `docs/BRANCHES.md`: wiersz gałęzi `m1-csv`.
+- `docs/COMMITS.md`: szczegółowe opisy commitów etapu 2D.

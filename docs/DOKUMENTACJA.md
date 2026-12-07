@@ -196,7 +196,26 @@ kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie d
 - **Update** — operacje domenowe `PATCH /api/naleznosci/{id}/oplac` (ustawia status `OPLACONA` i `dataOplaty` na bieżącą datę) oraz `PATCH /api/naleznosci/{id}/termin`, a także automatyczne przeliczenie kwoty przy edycji nieopłaconego zamówienia (`ZamowienieStoiskaService.update`).
 - **Delete** — wykonywane automatycznie przy usunięciu zamówienia (`ZamowienieStoiskaService.delete`) wyłącznie wtedy, gdy należność jest `NIEOPLACONA`; opłacona należność stanowi dowód rozliczenia i blokuje usunięcie oraz edycję zamówienia kodem `409`.
 
-### Osoba D
+### Osoba D: eksport i import CSV oraz dane przykładowe (etap 2D)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `CsvMapper<T>` | kontrakt mapowania obiektu na wiersz CSV i z powrotem (`nazwaZbioru`, `naglowki`, `doWiersza`, `zWiersza`) | interfejs generyczny, wzorzec Strategy |
+| `CsvZbior<T>` | rozszerzenie `CsvMapper<T>` o operacje synchronizacji z bazą (`kolejnoscImportu`, `pobierzDoEksportu`, `zapiszLubAktualizuj`) | dziedziczenie interfejsów, polimorfizm |
+| `CsvWiersz<T>` | wiąże zdeserializowany rekord `T` z numerem wiersza w pliku źródłowym | `record`, typ generyczny |
+| `CsvImportException` | wyjątek niekontrolowany zgłaszany przy błędzie parsowania lub walidacji wiersza (`plik <nazwa>, wiersz <N>: <przyczyna>`); wycofuje transakcję | `extends RuntimeException` |
+| `CsvService` | generyczny zapis i odczyt plików/strumieni CSV na Apache Commons CSV (separator `;`, UTF-8 z BOM przy eksporcie, tolerowanie BOM przy imporcie, kontrola nagłówków) | metody generyczne `<T>`, współpraca ze strategią `CsvMapper<T>` |
+| `CsvPola` | pomocnicze parsowanie wymaganych i opcjonalnych kolumn, dat ISO, kwot `BigDecimal`, enumów oraz walidacja Bean Validation (`Validator`) | klasa narzędziowa pakietowa |
+| `BiuroCsvMapper`, `KlientCsvMapper`, `DostawcaCsvMapper` | mapowanie i upsert firm po kluczu biznesowym `nip` przez serwisy modułu `firma` (`BiuroTargowService`, `FirmaKlientService`, `DostawcaUslugService`) | implementacja `CsvZbior<T>`, zagnieżdżone rekordy wierszy |
+| `CennikCsvMapper`, `TargiCsvMapper`, `UmowaCsvMapper` | mapowanie i upsert cennika po `(typStoiska, strefa)`, targów po `nazwa` (`nipBiura`, kontrola `dataOd <= dataDo`) oraz umów po `numer` (zachowanie numeru z pliku, kontrola zgodności biura targów) | implementacja `CsvZbior<T>`, walidacja reguł domenowych |
+| `ZamowienieStoiskaCsvMapper` | mapowanie i upsert zamówień stoisk po `numer` (klucze `numerUmowy`, `typStoiska`, `strefa`, opcjonalny `nipWykonawcy`); deleguje do `ZamowienieStoiskaService`, więc tworzy lub przelicza należności tak jak API | implementacja `CsvZbior<T>` |
+| `NaleznoscCsvMapper` | mapowanie i aktualizacja istniejących należności po `numerZamowienia` (termin, status, data opłaty; nieznany numer zamówienia lub niespójna data opłaty → błąd) | implementacja `CsvZbior<T>` |
+| `CsvImportWynik`, `CsvEksportWszystkoResponse` | DTO wyniku importu (`zbior`, `dodane`, `zaktualizowane`) oraz zbiorczego eksportu do katalogu `./export/` | `record` |
+| `CsvSynchronizacjaService` | wykrywa wszystkie zarejestrowane implementacje `CsvZbior<?>` i realizuje transakcyjny eksport oraz import pojedynczego zbioru lub wszystkich zbiorów w kolejności zależności (`@Transactional` — błąd w dowolnym wierszu cofa całość) | `@Service`, wstrzykiwanie kolekcji strategii `List<CsvZbior<?>>` |
+| `CsvController` | endpointy REST pod `/api/csv`: `GET /{zbior}` (`attachment`), `POST /{zbior}` (multipart), `POST /eksport-wszystko`, `POST /import-wszystko`; mapuje `CsvImportException` na `400` | `@RestController`, `@ExceptionHandler` |
+| `SeedDataRunner` | ładuje przy starcie dane przykładowe z `classpath:seed/*.csv`, wyłącznie gdy w bazie nie ma żadnej firmy (`FirmaRepository.count() == 0`) i gdy `targi.seed.enabled` nie jest wyłączone | `ApplicationRunner`, `@ConditionalOnProperty` |
+
+Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>` do `CsvSynchronizacjaService`) sprawia, że rozszerzenie systemu o nowe zbiory w kamieniu `m2` (np. wyposażenie, usługi) sprowadza się do dodania nowej klasy mappera bez modyfikacji `CsvService`, `CsvSynchronizacjaService` ani `CsvController`.
 
 ## Realizacja funkcji m1
 
@@ -212,6 +231,9 @@ kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie d
 | Reguły wykonawcy zabudowy stoiska | `ZamowienieStoiskaService.zweryfikujWykonawce` (wymagany dostawca `ZABUDOWA` dla stoiska zabudowanego, zakaz wykonawcy dla własnej zabudowy) |
 | Cykl życia i obsługa należności (`/api/naleznosci`) | tworzenie/przeliczanie/usuwanie w `ZamowienieStoiskaService`; odczyt, opłacenie i zmiana terminu w `NaleznoscController` → `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) → `NaleznoscRepository` |
 | Raport umów na m² — JSON i strona HTML (`/api/raporty/umowy`, `/raport/umowy`) | `RaportApiController`, `RaportWebController` (`templates/raport/umowy.html`) → `RaportService.raportUmow` → `UmowaRaportDto.opis` |
+| Eksport i import pojedynczego zbioru CSV (`GET/POST /api/csv/{zbior}`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujZbior`, `importujZbior`) → `CsvService` + odpowiednia strategia `CsvZbior<T>` |
+| Zbiorczy eksport i import wszystkich zbiorów (`POST /api/csv/eksport-wszystko`, `POST /api/csv/import-wszystko`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujWszystko`, `importujWszystko`) z wycofaniem całej transakcji przy błędzie wiersza |
+| Ładowanie danych przykładowych przy pierwszym starcie | `SeedDataRunner.run` (`zaladujJesliPustaBaza`) → `CsvSynchronizacjaService.importujWszystkoZeZrodla` (`src/main/resources/seed/*.csv`) |
 
 ## Schemat bazy
 
