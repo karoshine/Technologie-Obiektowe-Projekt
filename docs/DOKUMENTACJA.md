@@ -172,7 +172,29 @@ kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie d
 
 ### Osoba B
 
-### Osoba C
+### Osoba C: zamówienia stoisk, należności i raport (etap 2C)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `NumerZamowieniaGenerator` | wyznacza kolejny numer zamówienia w formacie `ZAM/{rok}/{NNNN}` po najwyższym istniejącym numerze w danym roku (`ZamowienieRepository.findByNumerStartingWith`) | komponent Springa, strumienie |
+| `ZamowienieStoiskaRequest` | dane wejściowe `POST`/`PUT` zamówienia stoiska z walidacją (`powierzchniaM2 > 0`) | `record`, Bean Validation |
+| `ZamowienieStoiskaResponse` | dane wyjściowe zamówienia stoiska wraz z wyliczoną kwotą i danymi umowy, pozycji cennika oraz wykonawcy; metoda fabryczna `from(encja)` | `record`, wywołanie polimorficznego `obliczKwote()` |
+| `ZamowienieStoiskaService` | CRUD zamówień stoisk; weryfikuje reguły wykonawcy względem `TypStoiska`; w jednej transakcji tworzy, przelicza lub usuwa powiązaną `Naleznosc` i blokuje zmiany po jej opłaceniu | `@Service`, `@Transactional`, koordynacja niezmienników między encjami |
+| `ZamowienieStoiskaController` | REST CRUD pod `/api/zamowienia-stoisk`; walidacja wejścia (`@Valid`), kody 200/201/204 | `@RestController` |
+| `NaleznoscResponse` | dane wyjściowe należności powiązanej z zamówieniem (`zamowienieId`, `numerZamowienia`, kwota, termin, status, data opłaty) | `record`, odwołanie do typu bazowego `Zamowienie` |
+| `ZmianaTerminuRequest` | dane wejściowe `PATCH /api/naleznosci/{id}/termin` z walidacją nowej daty | `record`, Bean Validation |
+| `NaleznoscService` | odczyt należności (z opcjonalnym filtrem po `StatusNaleznosci`), oznaczanie jako opłacone (`oplac`) oraz zmiana terminu płatności (`zmienTermin`) z blokadą modyfikacji opłaconych pozycji | `@Service`, `@Transactional` |
+| `NaleznoscController` | REST pod `/api/naleznosci`: `GET`, `GET /{id}`, `PATCH /{id}/oplac`, `PATCH /{id}/termin` | `@RestController` |
+| `UmowaRaportDto` | wiersz raportu umów (`numerUmowy`, `klient`, `powierzchniaM2`, `kwota`); metoda `opis()` buduje zdanie podsumowania z polskim formatowaniem liczb | `record`, metody formatujące |
+| `RaportService` | buduje zestawienie wszystkich umów (`raportUmow()`): sumuje powierzchnię zamówień stoisk oraz kwoty zamówień wyliczone polimorficznie przez `Zamowienie.obliczKwote()` (0 dla umów bez zamówień) | `@Service`, polimorfizm, pattern matching `instanceof` |
+| `RaportApiController` | udostępnia raport umów w formacie JSON pod `GET /api/raporty/umowy` | `@RestController` |
+| `RaportWebController` | renderuje widok HTML raportu pod `GET /raport/umowy` (szablon Thymeleaf `raport/umowy.html` z tabelą, wierszem sumy i zdaniami z `opis()`) | `@Controller`, Thymeleaf |
+
+**Realizacja pełnego cyklu CRUD dla należności:** należności nie mają w REST API osobnych endpointów `POST` ani `DELETE`, ponieważ w dziedzinie targów należność jest ściśle związana relacją 1:1 z zamówieniem i nie może istnieć samodzielnie. Operacje cyklu życia są rozdzielone zgodnie z regułami biznesowymi:
+- **Create** — wykonywane automatycznie w tej samej transakcji co utworzenie zamówienia (`ZamowienieStoiskaService.create` / `createWithNumer`), z kwotą wyliczoną z `zamowienie.obliczKwote()`, terminem `dataZlozenia + 14 dni` i statusem `NIEOPLACONA`. Zapobiega to powstawaniu zamówień bez rozliczenia lub należności z ręcznie wpisaną, niespójną kwotą.
+- **Read** — `GET /api/naleznosci` (z opcjonalnym filtrem `?status=`) oraz `GET /api/naleznosci/{id}` w `NaleznoscController` → `NaleznoscService`.
+- **Update** — operacje domenowe `PATCH /api/naleznosci/{id}/oplac` (ustawia status `OPLACONA` i `dataOplaty` na bieżącą datę) oraz `PATCH /api/naleznosci/{id}/termin`, a także automatyczne przeliczenie kwoty przy edycji nieopłaconego zamówienia (`ZamowienieStoiskaService.update`).
+- **Delete** — wykonywane automatycznie przy usunięciu zamówienia (`ZamowienieStoiskaService.delete`) wyłącznie wtedy, gdy należność jest `NIEOPLACONA`; opłacona należność stanowi dowód rozliczenia i blokuje usunięcie oraz edycję zamówienia kodem `409`.
 
 ### Osoba D
 
@@ -185,6 +207,11 @@ kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie d
 | CRUD dostawców usług (`/api/dostawcy`) | `DostawcaUslugController` → `DostawcaUslugService` → `DostawcaUslugRepository` |
 | Unikalny NIP w całej hierarchii firm | `AbstractFirmaService.create` (`FirmaRepository.existsByNip`), `AbstractFirmaService.update` (`FirmaRepository.existsByNipAndIdNot`), ograniczenie `UNIQUE` na `firma.nip` |
 | Blokada usuwania firm z powiązaniami | `FirmaKlientService.sprawdzCzyMoznaUsunac`, `BiuroTargowService.sprawdzCzyMoznaUsunac`, `DostawcaUslugService.sprawdzCzyMoznaUsunac` |
+| CRUD zamówień stoisk (`/api/zamowienia-stoisk`) | `ZamowienieStoiskaController` → `ZamowienieStoiskaService` (`findAll`, `findById`, `create`, `update`, `delete`) → `ZamowienieStoiskaRepository` |
+| Automatyczna numeracja zamówień (`ZAM/{rok}/{NNNN}`) | `NumerZamowieniaGenerator.nastepnyNumer` → `ZamowienieRepository.findByNumerStartingWith` |
+| Reguły wykonawcy zabudowy stoiska | `ZamowienieStoiskaService.zweryfikujWykonawce` (wymagany dostawca `ZABUDOWA` dla stoiska zabudowanego, zakaz wykonawcy dla własnej zabudowy) |
+| Cykl życia i obsługa należności (`/api/naleznosci`) | tworzenie/przeliczanie/usuwanie w `ZamowienieStoiskaService`; odczyt, opłacenie i zmiana terminu w `NaleznoscController` → `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) → `NaleznoscRepository` |
+| Raport umów na m² — JSON i strona HTML (`/api/raporty/umowy`, `/raport/umowy`) | `RaportApiController`, `RaportWebController` (`templates/raport/umowy.html`) → `RaportService.raportUmow` → `UmowaRaportDto.opis` |
 
 ## Schemat bazy
 

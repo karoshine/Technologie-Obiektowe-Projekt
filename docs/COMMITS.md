@@ -124,3 +124,41 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: opis klas modułu Firmy i wiersze w tabeli „Realizacja funkcji m1”.
 - `docs/BRANCHES.md`: wiersz `m1-firmy`.
 - `docs/COMMITS.md`: opisy commitów etapu 2A, poprawka wpisów etapu 1.
+
+## Gałąź `m1-zamowienia-naleznosci`
+
+### Etap 2C: zamówienia stoisk, należności i raport
+
+#### `add order number generator, DTOs and service with test`
+
+- `ZamowienieRepository`: metoda `findByNumerStartingWith` do pobierania zamówień z danego roku.
+- `NumerZamowieniaGenerator`: generowanie kolejnych numerów w formacie `ZAM/{rok}/{NNNN}` po najwyższym istniejącym numerze w roku (zachowuje spójność po imporcie CSV z gotowymi numerami).
+- `ZamowienieStoiskaRequest`, `ZamowienieStoiskaResponse`: rekordy DTO z walidacją `powierzchniaM2 > 0` i mapowaniem wyliczonej kwoty.
+- `ZamowienieStoiskaService`: CRUD zamówień stoisk, weryfikacja wykonawcy (`STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA` wymaga dostawcy `ZABUDOWA`, `POWIERZCHNIA_POD_WLASNA_ZABUDOWE` bez wykonawcy → 409) oraz automatyczne tworzenie, przeliczanie i usuwanie powiązanej należności w jednej transakcji (blokada edycji i usunięcia przy statusie `OPLACONA`).
+- testy: `NumerZamowieniaGeneratorTest` (3 przypadki) oraz `ZamowienieServiceTest` (8 przypadków, Mockito).
+
+#### `add REST controller for booth orders with tests`
+
+- `ZamowienieStoiskaController` (`/api/zamowienia-stoisk`): `GET` lista, `GET /{id}`, `POST` (201), `PUT /{id}`, `DELETE /{id}` (204) z walidacją `@Valid`.
+- testy: `ZamowienieStoiskaControllerTest` (`@WebMvcTest`, 3 przypadki: `powierzchniaM2 <= 0` → 400, poprawny `POST` → 201, błąd reguły biznesowej → 409).
+
+#### `feat(naleznosc): add receivables service, REST controller and tests`
+
+- `NaleznoscResponse`, `ZmianaTerminuRequest`: rekordy DTO dla odczytu należności i zmiany terminu płatności.
+- `NaleznoscService`: odczyt listy z opcjonalnym filtrem po statusie, `oplac` (ustawia status `OPLACONA` i dzisiejszą `dataOplaty`; ponowne opłacenie → 409) oraz `zmienTermin` (blokada zmiany terminu opłaconej należności → 409).
+- `NaleznoscController` (`/api/naleznosci`): `GET` (`?status=`), `GET /{id}`, `PATCH /{id}/oplac`, `PATCH /{id}/termin`.
+- testy: `NaleznoscServiceTest` (6 przypadków, Mockito) i `NaleznoscControllerTest` (`@WebMvcTest`, 3 przypadki).
+
+#### `feat(raport): add contract summary report API, Thymeleaf view and tests`
+
+- `UmowaRaportDto`: rekord wiersza raportu (`numerUmowy`, `klient`, `powierzchniaM2`, `kwota`) z metodą `opis()` formatującą polskie zdanie podsumowania.
+- `RaportService`: zestawienie wszystkich umów z sumą powierzchni zamówień stoisk i polimorficznym `obliczKwote()` (0 dla umów bez zamówień).
+- `RaportApiController` (`GET /api/raporty/umowy`, JSON) oraz `RaportWebController` (`GET /raport/umowy`, HTML).
+- `src/main/resources/templates/raport/umowy.html`: szablon Thymeleaf z wbudowanym CSS, tabelą umów, wierszem sumy i listą zdań z `opis()`.
+- testy: `RaportServiceTest` (4 przypadki) i `RaportControllerTest` (`@WebMvcTest`, 2 przypadki: JSON oraz renderowanie HTML).
+
+#### `docs: document orders, receivables, report and m1-zamowienia-naleznosci branch`
+
+- `docs/DOKUMENTACJA.md`: sekcja Osoby C z opisem klas etapu 2C, uzasadnieniem cyklu CRUD dla należności oraz wpisami w tabeli „Realizacja funkcji m1”.
+- `docs/BRANCHES.md`: wiersz gałęzi `m1-zamowienia-naleznosci`.
+- `docs/COMMITS.md`: szczegółowe opisy commitów etapu 2C.
