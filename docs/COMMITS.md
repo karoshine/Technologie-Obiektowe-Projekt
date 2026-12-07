@@ -232,6 +232,7 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 
 - `docs/diagramy/model.puml`: diagram klas modelu domeny w PlantUML, pogrupowany według pakietów
   (`firma`, `cennik`, `targi`, `umowa`, `zamowienie`, `naleznosc`).
+- `docs/diagramy/model.png`: obraz diagramu wygenerowany z pliku `model.puml`.
 - pokazuje dziedziczenie `Firma` → `FirmaKlient`, `BiuroTargow`, `DostawcaUslug` oraz
   `Zamowienie` → `ZamowienieStoiska` (metoda abstrakcyjna `obliczKwote()`).
 - pokazuje obiekt wartości `Adres` osadzony w `Firma`, enumy i relacje z krotnościami
@@ -243,3 +244,9 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/BRANCHES.md`: wiersz gałęzi `m1-domkniecie`.
 - `docs/COMMITS.md`: opis brakującego commita `docs: update README with report endpoints and seed info`
   (sekcja „Integracja gałęzi roboczych”) oraz opisy commitów etapu 3.
+
+#### `docs: add class diagram and legend to documentation`
+
+- `docs/DOKUMENTACJA.md`: sekcja „Diagram klas” z obrazem `model.png`, linkiem do źródła `model.puml` i legendą
+  (klasy `C`, abstrakcyjne `A`, enumy `E`, linie ciągłe i przerywane, dziedziczenie, kompozycja, krotności `1`, `0..1`, `*`).
+- `docs/COMMITS.md`: opis commita.

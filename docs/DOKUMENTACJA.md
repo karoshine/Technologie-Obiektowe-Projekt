@@ -89,6 +89,36 @@ Wspólne zasady encji:
   które Hibernate sprawdza przed każdym zapisem; dzięki temu niepoprawne dane nie trafią do bazy także z importu CSV;
 - enumy zapisywane są jako tekst (`EnumType.STRING`), więc zmiana kolejności stałych nie psuje danych.
 
+#### Diagram klas
+
+![Model domeny](diagramy/model.png)
+
+Źródło diagramu: [`diagramy/model.puml`](diagramy/model.puml) (PlantUML).
+
+Jak czytać diagram:
+
+| Oznaczenie | Znaczenie |
+| --- | --- |
+| kółko `C` | zwykła klasa |
+| kółko `A`, nazwa pochyłą | klasa abstrakcyjna (`Firma`, `Zamowienie`); nie da się utworzyć jej obiektu |
+| kółko `E` | enum, pod nazwą wypisane są jego wartości |
+| `<<Embeddable>>` | klasa osadzana w tabeli właściciela (`Adres` w `Firma`), bez własnej tabeli |
+| `-` przy polu | pole prywatne |
+| `+` przy metodzie | metoda publiczna; pochyła `obliczKwote()` jest abstrakcyjna, `ZamowienieStoiska` ją implementuje |
+| `{unique}` | wartość musi być unikalna (np. `nip`, `numer`) |
+| ciągła linia z pustym trójkątem | dziedziczenie (trójkąt przy klasie bazowej) |
+| ciągła linia ze strzałką | asocjacja skierowana: klasa przy początku strzałki ma pole z referencją do klasy przy grocie |
+| ciągła linia bez strzałki | asocjacja dwukierunkowa (`Umowa` ma listę `zamowienia`, a `Zamowienie` ma pole `umowa`) |
+| ciągła linia z pełnym rombem | kompozycja: `Adres` nie istnieje bez `Firma` |
+| linia przerywana ze strzałką | zależność: klasa używa typu (pole typu enum), bez relacji w bazie |
+| `1` | dokładnie jeden obiekt |
+| `0..1` | zero lub jeden obiekt (relacja opcjonalna) |
+| `*` lub `0..*` | zero lub wiele obiektów |
+
+Przykłady: jedna `Umowa` ma `0..*` zamówień, a każde zamówienie należy do dokładnie jednej umowy;
+zamówienie ma co najwyżej jedną należność (`0..1`), a należność dotyczy dokładnie jednego zamówienia;
+`wykonawca` w `ZamowienieStoiska` jest opcjonalny (`0..1`), bo przy własnej zabudowie nie ma dostawcy usług.
+
 #### Pakiet `firma`
 
 | Klasa | Odpowiedzialność i powiązania | Mechanizmy |
