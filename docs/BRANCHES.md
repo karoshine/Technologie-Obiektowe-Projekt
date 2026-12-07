@@ -6,3 +6,4 @@
 | `m1` | `main` | Kamień milowy m1: konfiguracja, model domeny, integracja gałęzi roboczych m1 | Osoba A (etapy 0–1), integrator (etap 3) |
 | `m1-firmy` | `m1` | Etap 2A: CRUD firm-klientów, biur targów i dostawców usług z regułami NIP i usuwania | Osoba A |
 | `m1-zamowienia-naleznosci` | `m1` | Etap 2C: CRUD zamówień stoisk, obsługa należności oraz raport umów (JSON i Thymeleaf) | Osoba C |
+| `m1-csv` | `m1` | Etap 2D: generyczny eksport i import CSV wszystkich zbiorów oraz ładowanie danych przykładowych przy starcie | Osoba D |
