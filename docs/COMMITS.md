@@ -1,13 +1,10 @@
 # Opisy commitów
-
-W gicie commity mają jednolinijkowe tytuły po angielsku (Conventional Commits).
-Szczegółowy opis każdego commita jest tutaj: co zmienia, w których plikach i dlaczego.
-Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów. Commit rozpoznaje się po tytule
-(`git log --oneline`).
+Szczegółowy opis każdego commita: co zmienia, w których plikach i dlaczego.
+Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 
 ## Gałąź `m1`
 
-### Etap 0: konfiguracja projektu (Osoba A)
+### Etap 0: konfiguracja projektu
 
 #### `chore(build): configure dependencies, Java 25 and database profiles`
 
@@ -43,3 +40,55 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów. Commit 
   Klasy (opis pakietu `common`), Realizacja funkcji m1, Schemat bazy.
 - `docs/BRANCHES.md`: wiersze `main` i `m1`.
 - `docs/COMMITS.md`: ten plik, z opisami commitów etapu 0.
+
+### Etap 1: model domeny
+
+#### `feat(firma): add Firma hierarchy, Adres and repositories`
+
+- `Adres`: obiekt wartości `@Embeddable` (ulica, kod pocztowy w formacie `NN-NNN`, miasto) z `equals`/`hashCode`.
+- `Firma`: abstrakcyjna encja z dziedziczeniem `JOINED`; NIP (10 cyfr) unikalny w tabeli `firma`, czyli w całej hierarchii.
+- `FirmaKlient` (pole `branza`), `BiuroTargow`, `DostawcaUslug` (pole `rodzajUslugi`) oraz enum `RodzajUslugi`.
+- `FirmaRepository.existsByNip` dla całej hierarchii; generyczny `FirmaBaseRepository<T>` z `findByNip`
+  i trzy repozytoria typów, które go rozszerzają (przygotowanie pod generyczny serwis z etapu 2A).
+- walidacja Bean Validation na encjach (NIP, kod pocztowy, e-mail, pola wymagane), sprawdzana przez Hibernate przy zapisie.
+- testy: `FirmaRepositoryTest` (4 przypadki: zapis i odczyt z adresem, duplikat NIP między typami firm,
+  `existsByNip` w hierarchii, błędny kod pocztowy).
+
+#### `feat(cennik): add PozycjaCennika entity with unique type and zone pair`
+
+- enumy `TypStoiska` i `Strefa`.
+- `PozycjaCennika`: cena za m² (`BigDecimal`, > 0, skala 2) i `@UniqueConstraint` na parę (`typ_stoiska`, `strefa`).
+- `PozycjaCennikaRepository.findByTypStoiskaAndStrefa`.
+- testy: `PozycjaCennikaRepositoryTest` (3 przypadki: duplikat pary, ten sam typ w innej strefie, wyszukiwanie po parze).
+
+#### `feat(targi): add Targi entity and repository`
+
+- `Targi`: unikalna nazwa, `dataOd`, `dataDo`, wymagane `@ManyToOne` do `BiuroTargow`.
+- `TargiRepository`: `findByNazwa` i `existsByBiuroId` (potrzebne w 2A do blokady usunięcia biura, które ma targi).
+
+#### `feat(umowa): add Umowa and Zamowienie hierarchy with repositories`
+
+- `Umowa`: unikalny numer, data zawarcia, wymagane relacje do klienta, biura i targów;
+  `@OneToMany(mappedBy)` do zamówień bez kaskad, udostępniane tylko do odczytu.
+- `Zamowienie`: abstrakcyjna encja (`JOINED`) z metodą abstrakcyjną `obliczKwote()`.
+- `ZamowienieStoiska`: powierzchnia, pozycja cennika, opcjonalny wykonawca;
+  `obliczKwote()` = powierzchnia × cena za m², skala 2, `HALF_UP`.
+- repozytoria: `UmowaRepository` (`findByNumer`, `existsByKlientId`, `existsByBiuroId`),
+  `ZamowienieRepository` (`findByNumer`, `existsByUmowaId`),
+  `ZamowienieStoiskaRepository` (`existsByPozycjaCennikaId`, `existsByWykonawcaId`).
+- Umowa i Zamowienie są w jednym commicie, bo odwołują się do siebie nawzajem i osobno się nie skompilują.
+- testy: `ZamowienieStoiskaTest` (4 przypadki, czysty JUnit: 24 × 600,00 = 14 400,00, powierzchnia ułamkowa,
+  zaokrąglenie pół grosza w górę, wywołanie przez typ bazowy).
+
+#### `feat(naleznosc): add Naleznosc entity and repository`
+
+- enum `StatusNaleznosci`.
+- `Naleznosc`: kwota, termin, status, opcjonalna data opłaty; `@OneToOne` do `Zamowienie` z unikalnym kluczem obcym.
+- `NaleznoscRepository`: `findByZamowienieId`, `findByZamowienieNumer`, `findByStatus`.
+- testy: `ModelDomenyTest` (3 przypadki, `@DataJpaTest` na pełnym grafie encji: zapytania o powiązania,
+  polimorficzny odczyt zamówienia z kwotą, druga należność dla tego samego zamówienia odrzucona).
+
+#### `docs: describe domain model classes and database schema`
+
+- `docs/DOKUMENTACJA.md`: opis klas modelu (sekcja Osoba A) i tabela schematu bazy.
+- `docs/COMMITS.md`: opisy commitów etapu 1.
