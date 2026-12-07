@@ -1,0 +1,6 @@
+# Gałęzie
+
+| Gałąź | Utworzona z | Cel | Właściciel |
+| --- | --- | --- | --- |
+| `main` | — | Wersje oddawane po każdym kamieniu milowym | zespół |
+| `m1` | `main` | Kamień milowy m1: konfiguracja, model domeny, integracja gałęzi roboczych m1 | Osoba A (etapy 0–1), integrator (etap 3) |
