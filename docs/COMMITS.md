@@ -200,3 +200,17 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: sekcja Osoby D z opisem klas modułu CSV i uzasadnieniem wzorca Strategy oraz wpisy w tabeli „Realizacja funkcji m1”.
 - `docs/BRANCHES.md`: wiersz gałęzi `m1-csv`.
 - `docs/COMMITS.md`: szczegółowe opisy commitów etapu 2D.
+
+## Gałąź `m1-cennik-umowy`
+
+### Etap 2B: cennik, targi i umowy
+
+#### `feat(m1): implement price list, fairs and contracts modules with tests and docs`
+
+- `PozycjaCennikaRequest`, `PozycjaCennikaResponse`, `PozycjaCennikaService`, `PozycjaCennikaController` (`/api/cennik`): CRUD pozycji cennika, normalizacja ceny do skali 2 (`HALF_UP`), kontrola unikalności pary `(typStoiska, strefa)` (`409`), blokada usunięcia pozycji użytej w zamówieniu stoiska (`409`) oraz `404` przy braku encji.
+- `TargiRequest`, `TargiResponse`, `TargiService`, `TargiController` (`/api/targi`): CRUD targów z walidacją `dataOd <= dataDo` (`@AssertTrue` → `400`), kontrolą unikalności nazwy (`409`) i istnienia biura (`404`).
+- `UmowaRepository`, `NumerUmowyGenerator`: metoda `findByNumerStartingWith` oraz generowanie numerów umów `UM/{rok}/{NNNN}` z zerami wiodącymi na podstawie najwyższego istniejącego numeru w roku.
+- `UmowaRequest`, `UmowaResponse`, `UmowaService`, `UmowaController` (`/api/umowy`): CRUD umów; sprawdzanie istnienia klienta, biura i targów (`404`), zgodności biura targów z biurem umowy (`409`), zachowanie numeru umowy przy `PUT` i blokada usunięcia umowy mającej zamówienia (`409`).
+- testy: `PozycjaCennikaServiceTest` (7 przypadków), `PozycjaCennikaControllerTest` (4), `TargiServiceTest` (5), `TargiControllerTest` (2), `NumerUmowyGeneratorTest` (4), `UmowaServiceTest` (6) i `UmowaControllerTest` (3).
+- `docs/BRANCHES.md`, `docs/DOKUMENTACJA.md`, `docs/COMMITS.md`: wpis gałęzi `m1-cennik-umowy`, sekcja Osoby B z opisem klas i realizacją funkcji m1 oraz opis commita etapu 2B.
+
