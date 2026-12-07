@@ -260,6 +260,14 @@ kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie d
 
 Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>` do `CsvSynchronizacjaService`) sprawia, że rozszerzenie systemu o nowe zbiory w kamieniu `m2` (np. wyposażenie, usługi) sprowadza się do dodania nowej klasy mappera bez modyfikacji `CsvService`, `CsvSynchronizacjaService` ani `CsvController`.
 
+### Szymon: strona główna (etap 3)
+
+#### `StronaGlownaController` (pakiet `common`)
+- obsługuje `GET /` i zwraca szablon `templates/index.html`; nie ma logiki ani zależności od serwisów.
+- strona zawiera linki do raportu umów (HTML i JSON), Swagger UI, konsoli H2, pobierania ośmiu zbiorów CSV
+  (`/api/csv/{zbior}`) oraz list zasobów REST; adresy budowane są przez `th:href="@{...}"`, więc działają także
+  przy zmienionej ścieżce kontekstu.
+
 ## Realizacja funkcji m1
 
 | Funkcja m1 | Klasy i metody |
@@ -276,6 +284,7 @@ Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>
 | Automatyczna numeracja zamówień (`ZAM/{rok}/{NNNN}`) | `NumerZamowieniaGenerator.nastepnyNumer` → `ZamowienieRepository.findByNumerStartingWith` |
 | Reguły wykonawcy zabudowy stoiska | `ZamowienieStoiskaService.zweryfikujWykonawce` (wymagany dostawca `ZABUDOWA` dla stoiska zabudowanego, zakaz wykonawcy dla własnej zabudowy) |
 | Cykl życia i obsługa należności (`/api/naleznosci`) | tworzenie/przeliczanie/usuwanie w `ZamowienieStoiskaService`; odczyt, opłacenie i zmiana terminu w `NaleznoscController` → `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) → `NaleznoscRepository` |
+| Strona główna z linkami do raportu, Swaggera, H2 i plików CSV (`/`) | `StronaGlownaController` (`templates/index.html`) |
 | Raport umów na m² — JSON i strona HTML (`/api/raporty/umowy`, `/raport/umowy`) | `RaportApiController`, `RaportWebController` (`templates/raport/umowy.html`) → `RaportService.raportUmow` → `UmowaRaportDto.opis` |
 | Eksport i import pojedynczego zbioru CSV (`GET/POST /api/csv/{zbior}`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujZbior`, `importujZbior`) → `CsvService` + odpowiednia strategia `CsvZbior<T>` |
 | Zbiorczy eksport i import wszystkich zbiorów (`POST /api/csv/eksport-wszystko`, `POST /api/csv/import-wszystko`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujWszystko`, `importujWszystko`) z wycofaniem całej transakcji przy błędzie wiersza |

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pl" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Targi pracy</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            max-width: 960px;
+            margin: 2rem auto;
+            padding: 0 1.25rem;
+            color: #1f2937;
+            background: #f9fafb;
+            line-height: 1.5;
+        }
+        h1 {
+            margin-bottom: 0.25rem;
+            font-size: 1.6rem;
+        }
+        .subtitle {
+            color: #6b7280;
+            margin-top: 0;
+            margin-bottom: 1.5rem;
+        }
+        section {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.25rem;
+        }
+        section h2 {
+            margin-top: 0;
+            font-size: 1.1rem;
+        }
+        ul {
+            margin: 0.5rem 0 0;
+            padding-left: 1.25rem;
+        }
+        li {
+            margin-bottom: 0.4rem;
+        }
+        a {
+            color: #1d4ed8;
+        }
+        .opis {
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+<h1>Targi pracy</h1>
+<p class="subtitle">Aplikacja do obsługi umów, zamówień stoisk i należności targów pracy.</p>
+
+<section>
+    <h2>Raporty</h2>
+    <ul>
+        <li><a th:href="@{/raport/umowy}">Raport umów na stoiska</a>
+            <span class="opis">: tabela umów z powierzchnią, kwotą i sumami</span></li>
+        <li><a th:href="@{/api/raporty/umowy}">Raport umów w formacie JSON</a></li>
+    </ul>
+</section>
+
+<section>
+    <h2>Dokumentacja API i baza danych</h2>
+    <ul>
+        <li><a th:href="@{/swagger-ui.html}">Swagger UI</a>
+            <span class="opis">: opis i testowanie wszystkich endpointów REST</span></li>
+        <li><a th:href="@{/h2-console}">Konsola H2</a>
+            <span class="opis">: podgląd bazy (adres JDBC <code>jdbc:h2:file:./data/targi</code>, użytkownik <code>sa</code>, puste hasło)</span></li>
+    </ul>
+</section>
+
+<section>
+    <h2>Dane w formacie CSV</h2>
+    <p class="opis">Pobieranie zbiorów do pliku CSV (eksport wszystkich zbiorów i import odbywają się przez Swagger UI).</p>
+    <ul>
+        <li><a th:href="@{/api/csv/biura}">biura</a></li>
+        <li><a th:href="@{/api/csv/klienci}">klienci</a></li>
+        <li><a th:href="@{/api/csv/dostawcy}">dostawcy</a></li>
+        <li><a th:href="@{/api/csv/cennik}">cennik</a></li>
+        <li><a th:href="@{/api/csv/targi}">targi</a></li>
+        <li><a th:href="@{/api/csv/umowy}">umowy</a></li>
+        <li><a th:href="@{/api/csv/zamowienia-stoisk}">zamówienia stoisk</a></li>
+        <li><a th:href="@{/api/csv/naleznosci}">należności</a></li>
+    </ul>
+</section>
+
+<section>
+    <h2>Zasoby REST (JSON)</h2>
+    <ul>
+        <li><a th:href="@{/api/biura}">/api/biura</a></li>
+        <li><a th:href="@{/api/klienci}">/api/klienci</a></li>
+        <li><a th:href="@{/api/dostawcy}">/api/dostawcy</a></li>
+        <li><a th:href="@{/api/cennik}">/api/cennik</a></li>
+        <li><a th:href="@{/api/targi}">/api/targi</a></li>
+        <li><a th:href="@{/api/umowy}">/api/umowy</a></li>
+        <li><a th:href="@{/api/zamowienia-stoisk}">/api/zamowienia-stoisk</a></li>
+        <li><a th:href="@{/api/naleznosci}">/api/naleznosci</a></li>
+    </ul>
+</section>
+</body>
+</html>

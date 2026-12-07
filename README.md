@@ -41,6 +41,7 @@ CREATE DATABASE targi OWNER targi;
 
 | Opis | Adres |
 | --- | --- |
+| Strona główna (linki do wszystkiego poniżej) | http://localhost:8080/ |
 | Raport umów (HTML) | http://localhost:8080/raport/umowy |
 | Raport umów (JSON) | http://localhost:8080/api/raporty/umowy |
 | Swagger UI (REST API i CSV) | http://localhost:8080/swagger-ui.html |

@@ -250,3 +250,14 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: sekcja „Diagram klas” z obrazem `model.png`, linkiem do źródła `model.puml` i legendą
   (klasy `C`, abstrakcyjne `A`, enumy `E`, linie ciągłe i przerywane, dziedziczenie, kompozycja, krotności `1`, `0..1`, `*`).
 - `docs/COMMITS.md`: opis commita.
+
+#### `feat(m1): add home page with links to report, Swagger, H2 and CSV`
+
+- `StronaGlownaController` (pakiet `common`): `GET /` zwraca widok `index`.
+- `templates/index.html`: strona główna w stylu raportu z linkami do raportu umów (HTML i JSON), Swagger UI,
+  konsoli H2 (z danymi logowania), pobierania ośmiu zbiorów CSV i list zasobów REST.
+- `StronaGlownaControllerTest` (2 przypadki, `@WebMvcTest`): status `200`, tytuł strony oraz obecność linków
+  do raportu, Swaggera, H2 i wszystkich ośmiu zbiorów CSV.
+- `README.md`: adres strony głównej w tabeli najważniejszych adresów.
+- `docs/DOKUMENTACJA.md`: opis `StronaGlownaController` oraz wiersz w tabeli „Realizacja funkcji m1”.
+- `docs/COMMITS.md`: opis commita.
