@@ -89,6 +89,16 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - testy: `ModelDomenyTest` (3 przypadki, `@DataJpaTest` na pełnym grafie encji: zapytania o powiązania,
   polimorficzny odczyt zamówienia z kwotą, druga należność dla tego samego zamówienia odrzucona).
 
+### Integracja gałęzi roboczych
+
+#### `docs: update README with report endpoints and seed info`
+
+- `README.md`: przepisany po scaleniu gałęzi `m1-firmy`, `m1-zamowienia-naleznosci` i `m1-csv`.
+- dodane adresy raportu umów: strona HTML `/raport/umowy` i JSON `/api/raporty/umowy`; Swagger UI opisany jako REST API i CSV.
+- dodana informacja, że na pustej bazie przy pierwszym uruchomieniu wczytują się dane przykładowe.
+- dodane polecenie `./gradlew test` oraz uruchomienie na PostgreSQL z uwagą o polu *Active profiles* w IntelliJ.
+- dane logowania do konsoli H2 (JDBC URL, użytkownik, puste hasło) zapisane w czytelnej liście.
+
 ## Gałąź `m1-firmy`
 
 ### Etap 2A: moduł Firmy
@@ -214,3 +224,22 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - testy: `PozycjaCennikaServiceTest` (7 przypadków), `PozycjaCennikaControllerTest` (4), `TargiServiceTest` (5), `TargiControllerTest` (2), `NumerUmowyGeneratorTest` (4), `UmowaServiceTest` (6) i `UmowaControllerTest` (3).
 - `docs/BRANCHES.md`, `docs/DOKUMENTACJA.md`, `docs/COMMITS.md`: wpis gałęzi `m1-cennik-umowy`, sekcja Osoby B z opisem klas i realizacją funkcji m1 oraz opis commita etapu 2B.
 
+## Gałąź `m1-domkniecie`
+
+### Etap 3: domknięcie
+
+#### `docs: add domain model class diagram in PlantUML`
+
+- `docs/diagramy/model.puml`: diagram klas modelu domeny w PlantUML, pogrupowany według pakietów
+  (`firma`, `cennik`, `targi`, `umowa`, `zamowienie`, `naleznosc`).
+- pokazuje dziedziczenie `Firma` → `FirmaKlient`, `BiuroTargow`, `DostawcaUslug` oraz
+  `Zamowienie` → `ZamowienieStoiska` (metoda abstrakcyjna `obliczKwote()`).
+- pokazuje obiekt wartości `Adres` osadzony w `Firma`, enumy i relacje z krotnościami
+  (m.in. `Umowa` 1 – 0..* `Zamowienie`, `Naleznosc` 0..1 → 1 `Zamowienie`, `wykonawca` 0..1 w `ZamowienieStoiska`).
+- diagram wymagany w specyfikacji etapu 3 (`docs/diagramy/model.puml`) i w dokumentacji (schematy dziedziczenia klas).
+
+#### `docs: add m1-domkniecie branch and close commit log for m1`
+
+- `docs/BRANCHES.md`: wiersz gałęzi `m1-domkniecie`.
+- `docs/COMMITS.md`: opis brakującego commita `docs: update README with report endpoints and seed info`
+  (sekcja „Integracja gałęzi roboczych”) oraz opisy commitów etapu 3.
