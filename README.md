@@ -1,61 +1,58 @@
 # Targi pracy
 
-Aplikacja do obsługi targów branżowych w wariancie targów pracy. Biuro targów organizuje targi,
-podpisuje z firmami umowy na stoiska, przyjmuje zamówienia stoisk i rozlicza należności.
-Projekt zaliczeniowy z przedmiotu Technologie obiektowe.
+Aplikacja backendowa (Spring Boot) do obsługi targów pracy — projekt z przedmiotu **Technologie obiektowe**.
+Obsługuje firmy (klientów, biura targów, dostawców zabudowy), cennik powierzchni, targi, umowy, zamówienia stoisk, rozliczanie należności, raport umów oraz eksport/import danych do CSV.
+
+Przy pierwszym uruchomieniu na pustej bazie automatycznie wczytują się dane przykładowe.
 
 ## Wymagania
 
-- JDK 25
-- nic więcej do uruchomienia domyślnego: Gradle pobiera się przez wrapper, baza H2 działa w pliku `./data/targi`
-- opcjonalnie PostgreSQL, jeśli aplikacja ma działać na nim zamiast H2
+- **JDK 25** (nic więcej — Gradle działa przez wrappera `./gradlew`, a domyślna baza H2 zapisuje się lokalnie w `./data/targi`)
+- opcjonalnie **PostgreSQL** (`localhost:5432`)
 
 ## Uruchomienie
 
-IntelliJ IDEA: otwórz katalog projektu, poczekaj na import Gradle i uruchom klasę `TargiApplication`.
+**W IntelliJ IDEA:** otwórz katalog projektu, poczekaj na import Gradle i uruchom klasę `TargiApplication`.
 
-Z wiersza poleceń:
-
-```
+**Z terminala (domyślnie na H2):**
+```bash
 ./gradlew bootRun
 ```
 
-### Na PostgreSQL (opcjonalnie)
-
-1. Utwórz użytkownika i bazę (np. w `psql` jako `postgres`):
-
-```
-CREATE USER targi WITH PASSWORD 'targi';
-CREATE DATABASE targi OWNER targi;
-```
-
-2. Uruchom z profilem `postgres`:
-
-```
-./gradlew bootRun --args='--spring.profiles.active=postgres'
-```
-
-W IntelliJ: w konfiguracji uruchomienia `TargiApplication` wpisz `postgres` w polu *Active profiles*.
-Dane połączenia (`localhost:5432`, baza `targi`, użytkownik `targi`, hasło `targi`) są w
-`src/main/resources/application-postgres.properties`. Tabele tworzy Hibernate przy starcie.
-
-Testy:
-
-```
+**Testy:**
+```bash
 ./gradlew test
 ```
 
-## Adresy
+### Uruchomienie na PostgreSQL (opcjonalnie)
 
-| Co | Adres |
+1. Utwórz użytkownika i bazę w PostgreSQL:
+```sql
+CREATE USER targi WITH PASSWORD 'targi';
+CREATE DATABASE targi OWNER targi;
+```
+2. Uruchom aplikację z profilem `postgres`:
+```bash
+./gradlew bootRun --args='--spring.profiles.active=postgres'
+```
+*(W IntelliJ wpisz `postgres` w polu **Active profiles** konfiguracji uruchomienia).*
+
+## Najważniejsze adresy
+
+| Opis | Adres |
 | --- | --- |
-| Swagger UI | http://localhost:8080/swagger-ui.html |
-| Konsola H2 (tylko przy domyślnym uruchomieniu) | http://localhost:8080/h2-console |
+| Raport umów (HTML) | http://localhost:8080/raport/umowy |
+| Raport umów (JSON) | http://localhost:8080/api/raporty/umowy |
+| Swagger UI (REST API i CSV) | http://localhost:8080/swagger-ui.html |
+| Konsola H2 (tylko profil domyślny) | http://localhost:8080/h2-console |
 
-Logowanie do konsoli H2: JDBC URL `jdbc:h2:file:./data/targi`, użytkownik `sa`, hasło puste.
+**Logowanie do konsoli H2:**
+- **JDBC URL:** `jdbc:h2:file:./data/targi`
+- **User Name:** `sa`
+- **Password:** *(puste)*
 
 ## Dokumentacja
 
-- [docs/DOKUMENTACJA.md](docs/DOKUMENTACJA.md): technologie, architektura, opis klas, schemat bazy
-- [docs/BRANCHES.md](docs/BRANCHES.md): opisy gałęzi
-- [docs/COMMITS.md](docs/COMMITS.md): szczegółowe opisy commitów
+- [docs/DOKUMENTACJA.md](docs/DOKUMENTACJA.md) — technologie, architektura, opisy klas i schemat bazy
+- [docs/BRANCHES.md](docs/BRANCHES.md) — opis gałęzi
+- [docs/COMMITS.md](docs/COMMITS.md) — szczegółowe opisy commitów
