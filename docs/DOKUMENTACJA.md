@@ -150,6 +150,26 @@ unikalności NIP w całej hierarchii: klient i dostawca nie mogą mieć tego sam
 | `Naleznosc` | kwota, termin płatności, status, data opłaty; dokładnie jedna na zamówienie (`@OneToOne`, unikalny klucz obcy) | encja, odwołanie do typu bazowego `Zamowienie` |
 | `NaleznoscRepository` | `findByZamowienieId`, `findByZamowienieNumer`, `findByStatus` | Spring Data JPA |
 
+### Osoba A: moduł Firmy (etap 2A)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `AdresDto` | adres w API z walidacją (kod `NN-NNN`); `from(Adres)` i `toAdres()` mapują go na obiekt wartości encji | `record`, Bean Validation |
+| `FirmaRequest` | wspólne dane wejściowe każdej firmy: `nazwa()`, `nip()`, `adres()`, `przedstawiciel()`, `email()` | interfejs implementowany przez rekordy |
+| `KlientRequest`, `BiuroRequest`, `DostawcaRequest` | dane wejściowe `POST`/`PUT` danego typu firmy z walidacją pól | `record` implementujący `FirmaRequest` |
+| `KlientResponse`, `BiuroResponse`, `DostawcaResponse` | dane wyjściowe; metoda fabryczna `from(encja)` | `record` |
+| `AbstractFirmaService<T extends Firma, Q extends FirmaRequest, R>` | wspólny CRUD firm: `findAll`, `findById`, `create`, `update`, `delete`; sprawdza unikalność NIP w całej hierarchii (`FirmaRepository`), rzuca `NotFoundException` i `BusinessRuleException` | klasa abstrakcyjna, typy generyczne, wzorzec Template Method |
+| `FirmaKlientService` | CRUD klientów; usunięcie zablokowane, gdy klient ma umowy (`UmowaRepository.existsByKlientId`) | dziedziczy po `AbstractFirmaService` |
+| `BiuroTargowService` | CRUD biur; usunięcie zablokowane, gdy biuro organizuje targi lub ma umowy | dziedziczy po `AbstractFirmaService` |
+| `DostawcaUslugService` | CRUD dostawców; usunięcie zablokowane, gdy dostawca jest wykonawcą zamówienia stoiska | dziedziczy po `AbstractFirmaService` |
+| `FirmaKlientController`, `BiuroTargowController`, `DostawcaUslugController` | REST pod `/api/klienci`, `/api/biura`, `/api/dostawcy`; walidacja wejścia (`@Valid`), kody 200/201/204 | `@RestController` |
+
+`AbstractFirmaService` ustala stały przebieg każdej operacji (pobranie, kontrola NIP, zapis, mapowanie na DTO).
+Podklasy dostarczają tylko kroki zależne od typu firmy: `utworz`, `uzupelnijPolaWlasne`, `doResponse`,
+`sprawdzCzyMoznaUsunac`, `nazwaTypu`. Parametry generyczne wiążą typ encji, żądania i odpowiedzi, więc
+kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie dziedziczyć, dlatego wspólne pola
+żądań opisuje interfejs `FirmaRequest`; akceptory rekordów implementują jego metody automatycznie.
+
 ### Osoba B
 
 ### Osoba C
@@ -160,6 +180,11 @@ unikalności NIP w całej hierarchii: klient i dostawca nie mogą mieć tego sam
 
 | Funkcja m1 | Klasy i metody |
 | --- | --- |
+| CRUD firm-klientów (`/api/klienci`) | `FirmaKlientController` → `FirmaKlientService` (`findAll`, `findById`, `create`, `update`, `delete` z `AbstractFirmaService`) → `FirmaKlientRepository` |
+| CRUD biur targów (`/api/biura`) | `BiuroTargowController` → `BiuroTargowService` → `BiuroTargowRepository` |
+| CRUD dostawców usług (`/api/dostawcy`) | `DostawcaUslugController` → `DostawcaUslugService` → `DostawcaUslugRepository` |
+| Unikalny NIP w całej hierarchii firm | `AbstractFirmaService.create` (`FirmaRepository.existsByNip`), `AbstractFirmaService.update` (`FirmaRepository.existsByNipAndIdNot`), ograniczenie `UNIQUE` na `firma.nip` |
+| Blokada usuwania firm z powiązaniami | `FirmaKlientService.sprawdzCzyMoznaUsunac`, `BiuroTargowService.sprawdzCzyMoznaUsunac`, `DostawcaUslugService.sprawdzCzyMoznaUsunac` |
 
 ## Schemat bazy
 
