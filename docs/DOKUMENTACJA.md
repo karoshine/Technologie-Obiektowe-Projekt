@@ -170,7 +170,20 @@ Podklasy dostarczają tylko kroki zależne od typu firmy: `utworz`, `uzupelnijPo
 kompilator pilnuje zgodności typów bez rzutowań. Rekordy nie mogą po sobie dziedziczyć, dlatego wspólne pola
 żądań opisuje interfejs `FirmaRequest`; akceptory rekordów implementują jego metody automatycznie.
 
-### Osoba B
+### Osoba B: cennik, targi i umowy (etap 2B)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `PozycjaCennikaRequest`, `PozycjaCennikaResponse` | dane wejściowe i wyjściowe cennika (`typStoiska`, `strefa`, `cenaZaM2 > 0`); metoda fabryczna `from(encja)` | `record`, Bean Validation |
+| `PozycjaCennikaService` | CRUD pozycji cennika; pilnuje unikalności pary `(typStoiska, strefa)`, normalizuje cenę do skali 2 (`HALF_UP`), blokuje usunięcie pozycji użytej w zamówieniu (`ZamowienieStoiskaRepository.existsByPozycjaCennikaId`) | `@Service`, `@Transactional`, `BigDecimal` |
+| `PozycjaCennikaController` | REST CRUD pod `/api/cennik` (`GET`, `GET /{id}`, `POST` 201, `PUT /{id}`, `DELETE /{id}` 204) z walidacją `@Valid` | `@RestController` |
+| `TargiRequest`, `TargiResponse` | dane wejściowe i wyjściowe targów (`nazwa`, `dataOd`, `dataDo`, `biuroId`, `nazwaBiura`); walidacja `dataOd <= dataDo` przez `@AssertTrue` | `record`, Bean Validation |
+| `TargiService` | CRUD targów; weryfikuje zakres dat, unikalność nazwy (`409`) oraz istnienie biura (`BiuroTargowRepository` → `404`) | `@Service`, `@Transactional` |
+| `TargiController` | REST CRUD pod `/api/targi` (`GET`, `GET /{id}`, `POST` 201, `PUT /{id}`, `DELETE /{id}` 204) | `@RestController` |
+| `NumerUmowyGenerator` | wyznacza kolejny numer umowy `UM/{rok}/{NNNN}` po najwyższym istniejącym numerze w danym roku (`UmowaRepository.findByNumerStartingWith`) | komponent Springa, strumienie |
+| `UmowaRequest`, `UmowaResponse` | dane wejściowe i wyjściowe umowy (bez numeru w żądaniu, bo numer nadaje system); metoda fabryczna `from(encja)` | `record`, Bean Validation |
+| `UmowaService` | CRUD umów; sprawdza istnienie klienta, biura i targów (`404`), zgodność biura targów z biurem umowy (`409`), nie zmienia numeru przy `PUT`, blokuje usunięcie umowy mającej zamówienia (`ZamowienieRepository.existsByUmowaId` → `409`) | `@Service`, `@Transactional`, wstrzykiwanie przez konstruktor |
+| `UmowaController` | REST CRUD pod `/api/umowy` (`GET`, `GET /{id}`, `POST` 201, `PUT /{id}`, `DELETE /{id}` 204) | `@RestController` |
 
 ### Osoba C: zamówienia stoisk, należności i raport (etap 2C)
 
@@ -226,6 +239,9 @@ Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>
 | CRUD dostawców usług (`/api/dostawcy`) | `DostawcaUslugController` → `DostawcaUslugService` → `DostawcaUslugRepository` |
 | Unikalny NIP w całej hierarchii firm | `AbstractFirmaService.create` (`FirmaRepository.existsByNip`), `AbstractFirmaService.update` (`FirmaRepository.existsByNipAndIdNot`), ograniczenie `UNIQUE` na `firma.nip` |
 | Blokada usuwania firm z powiązaniami | `FirmaKlientService.sprawdzCzyMoznaUsunac`, `BiuroTargowService.sprawdzCzyMoznaUsunac`, `DostawcaUslugService.sprawdzCzyMoznaUsunac` |
+| CRUD cennika powierzchni (`/api/cennik`) | `PozycjaCennikaController` → `PozycjaCennikaService` (`findAll`, `findById`, `create`, `update`, `delete`) → `PozycjaCennikaRepository`, `ZamowienieStoiskaRepository.existsByPozycjaCennikaId` |
+| CRUD targów (`/api/targi`) z walidacją zakresu dat | `TargiController` → `TargiRequest.isZakresDatPoprawny` → `TargiService` (`findAll`, `findById`, `create`, `update`, `delete`) → `TargiRepository`, `BiuroTargowRepository` |
+| CRUD umów (`/api/umowy`) i automatyczna numeracja (`UM/{rok}/{NNNN}`) | `UmowaController` → `UmowaService` (`findAll`, `findById`, `create`, `update`, `delete`) → `NumerUmowyGenerator.nastepnyNumer`, `UmowaRepository`, `ZamowienieRepository.existsByUmowaId` |
 | CRUD zamówień stoisk (`/api/zamowienia-stoisk`) | `ZamowienieStoiskaController` → `ZamowienieStoiskaService` (`findAll`, `findById`, `create`, `update`, `delete`) → `ZamowienieStoiskaRepository` |
 | Automatyczna numeracja zamówień (`ZAM/{rok}/{NNNN}`) | `NumerZamowieniaGenerator.nastepnyNumer` → `ZamowienieRepository.findByNumerStartingWith` |
 | Reguły wykonawcy zabudowy stoiska | `ZamowienieStoiskaService.zweryfikujWykonawce` (wymagany dostawca `ZABUDOWA` dla stoiska zabudowanego, zakaz wykonawcy dla własnej zabudowy) |
