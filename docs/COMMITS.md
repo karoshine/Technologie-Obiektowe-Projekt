@@ -39,7 +39,7 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: sekcje Technologie, Architektura (warstwy, obsługa błędów, profile bazy),
   Klasy (opis pakietu `common`), Realizacja funkcji m1, Schemat bazy.
 - `docs/BRANCHES.md`: wiersze `main` i `m1`.
-- `docs/COMMITS.md`: ten plik, z opisami commitów etapu 0.
+- `docs/COMMITS.md`: opisy commitów etapu 0.
 
 ### Etap 1: model domeny
 
@@ -53,6 +53,8 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - walidacja Bean Validation na encjach (NIP, kod pocztowy, e-mail, pola wymagane), sprawdzana przez Hibernate przy zapisie.
 - testy: `FirmaRepositoryTest` (4 przypadki: zapis i odczyt z adresem, duplikat NIP między typami firm,
   `existsByNip` w hierarchii, błędny kod pocztowy).
+- `docs/DOKUMENTACJA.md`: opis klas modelu domeny wszystkich pakietów i tabela schematu bazy.
+- `docs/COMMITS.md`: opisy commitów etapu 1.
 
 #### `feat(cennik): add PozycjaCennika entity with unique type and zone pair`
 
@@ -76,7 +78,6 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - repozytoria: `UmowaRepository` (`findByNumer`, `existsByKlientId`, `existsByBiuroId`),
   `ZamowienieRepository` (`findByNumer`, `existsByUmowaId`),
   `ZamowienieStoiskaRepository` (`existsByPozycjaCennikaId`, `existsByWykonawcaId`).
-- Umowa i Zamowienie są w jednym commicie, bo odwołują się do siebie nawzajem i osobno się nie skompilują.
 - testy: `ZamowienieStoiskaTest` (4 przypadki, czysty JUnit: 24 × 600,00 = 14 400,00, powierzchnia ułamkowa,
   zaokrąglenie pół grosza w górę, wywołanie przez typ bazowy).
 
@@ -88,7 +89,38 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - testy: `ModelDomenyTest` (3 przypadki, `@DataJpaTest` na pełnym grafie encji: zapytania o powiązania,
   polimorficzny odczyt zamówienia z kwotą, druga należność dla tego samego zamówienia odrzucona).
 
-#### `docs: describe domain model classes and database schema`
+## Gałąź `m1-firmy`
 
-- `docs/DOKUMENTACJA.md`: opis klas modelu (sekcja Osoba A) i tabela schematu bazy.
-- `docs/COMMITS.md`: opisy commitów etapu 1.
+### Etap 2A: moduł Firmy
+
+#### `feat(firma): add firm DTOs and generic abstract service`
+
+- `FirmaRepository`: nowa metoda `existsByNipAndIdNot` do kontroli NIP przy aktualizacji.
+- `AdresDto`: rekord adresu z walidacją kodu `NN-NNN` oraz mapowaniem `from(Adres)` i `toAdres()`.
+- `FirmaRequest`: interfejs wspólnych pól żądań (nazwa, NIP, adres, przedstawiciel, e-mail).
+- rekordy `KlientRequest/Response`, `BiuroRequest/Response`, `DostawcaRequest/Response` z walidacją Bean Validation.
+- `AbstractFirmaService<T, Q, R>`: wspólny CRUD (wzorzec Template Method); NIP zajęty przez dowolną firmę → 409,
+  nieistniejące id → 404.
+
+#### `feat(firma): add firm services with deletion rules`
+
+- `FirmaKlientService`: usunięcie klienta z umowami → 409.
+- `BiuroTargowService`: usunięcie biura, które organizuje targi lub ma umowy → 409.
+- `DostawcaUslugService`: usunięcie dostawcy przypisanego jako wykonawca zamówienia stoiska → 409.
+- testy: `FirmaKlientServiceTest` (7 przypadków: tworzenie, zajęty NIP, nieistniejące id, aktualizacja,
+  zajęty NIP przy aktualizacji, usunięcie z umowami i bez), `BiuroTargowServiceTest` (3),
+  `DostawcaUslugServiceTest` (3); Mockito.
+
+#### `feat(firma): add REST controllers for clients, offices and suppliers`
+
+- `FirmaKlientController` (`/api/klienci`), `BiuroTargowController` (`/api/biura`),
+  `DostawcaUslugController` (`/api/dostawcy`): `GET` lista, `GET /{id}`, `POST` (201), `PUT /{id}`, `DELETE /{id}` (204).
+- walidacja wejścia przez `@Valid`; błędy mapuje `GlobalExceptionHandler`.
+- testy: `FirmaControllerTest` (`@WebMvcTest`, 3 przypadki: błędny e-mail → 400, poprawny `POST` → 201,
+  nieistniejący klient → 404).
+
+#### `docs: document firm module and m1-firmy branch`
+
+- `docs/DOKUMENTACJA.md`: opis klas modułu Firmy i wiersze w tabeli „Realizacja funkcji m1”.
+- `docs/BRANCHES.md`: wiersz `m1-firmy`.
+- `docs/COMMITS.md`: opisy commitów etapu 2A, poprawka wpisów etapu 1.
