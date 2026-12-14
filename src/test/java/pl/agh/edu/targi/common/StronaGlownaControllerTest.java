@@ -40,4 +40,19 @@ class StronaGlownaControllerTest {
                 .andExpect(content().string(containsString("href=\"/api/csv/zamowienia-stoisk\"")))
                 .andExpect(content().string(containsString("href=\"/api/csv/naleznosci\"")));
     }
+
+    @Test
+    void getStronaGlowna_zawieraLinkDoPaneluUzytkownika() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/app.html\"")));
+    }
+
+    @Test
+    void getPanelUzytkownika_zwracaStatycznaStroneZeSkryptemIStylami() throws Exception {
+        mockMvc.perform(get("/app.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("src=\"app.js\"")))
+                .andExpect(content().string(containsString("href=\"app.css\"")));
+    }
 }
