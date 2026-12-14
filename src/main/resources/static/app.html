@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Panel - Targi pracy</title>
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+    <h1>Panel - Targi pracy</h1>
+    <p class="linki">
+        <a href="/">Strona główna</a> ·
+        <a href="/raport/umowy">Raport umów</a> ·
+        <a href="/swagger-ui.html">Swagger UI</a>
+    </p>
+    <nav id="zakladki"></nav>
+</header>
+<main>
+    <div id="komunikat" role="alert" hidden></div>
+    <h2 id="tytul"></h2>
+    <div id="filtry"></div>
+    <div id="tabela"></div>
+    <section id="formularz-sekcja">
+        <h3 id="formularz-tytul"></h3>
+        <form id="formularz" novalidate></form>
+    </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
