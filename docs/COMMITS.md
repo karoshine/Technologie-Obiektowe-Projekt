@@ -261,3 +261,31 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `README.md`: adres strony głównej w tabeli najważniejszych adresów.
 - `docs/DOKUMENTACJA.md`: opis `StronaGlownaController` oraz wiersz w tabeli „Realizacja funkcji m1”.
 - `docs/COMMITS.md`: opis commita.
+
+## Gałąź `m1-frontend`
+
+### Panel użytkownika
+
+#### `feat(front): add user panel for browsing and editing data via REST API`
+
+- `src/main/resources/static/app.html`, `app.css`, `app.js`: statyczny panel pod `/app.html` do wprowadzania,
+  odczytu, aktualizacji i usuwania danych wszystkich ośmiu zasobów przez istniejące REST API.
+- listy rozwijane powiązań (klient, biuro, targi, umowa, pozycja cennika, wykonawca), filtry po powiązaniach,
+  przyciski przejść do powiązanych danych (np. zamówienia dostawcy) oraz sumy m² i kwot w stopce tabel.
+- komunikaty błędów z backendu (`400` z listą pól, `404`, `409`) pokazywane nad tabelą.
+- należności tylko do odczytu z akcjami „Opłać” i „Zmień termin”.
+- panel jest odpowiedzią na uwagę prowadzącej o możliwości pracy użytkownika z systemem (wprowadzanie, odczyt,
+  aktualizacja i usuwanie danych z zachowaniem powiązań); bez zmian w kodzie backendu.
+
+#### `feat(front): link user panel from home page and cover it with tests`
+
+- `templates/index.html`: sekcja „Panel użytkownika” z linkiem do `/app.html`.
+- `StronaGlownaControllerTest`: dwa nowe przypadki, link do panelu na stronie głównej oraz odpowiedź `200`
+  dla `/app.html` ze skryptem `app.js` i stylami `app.css`.
+
+#### `docs: document user panel and m1-frontend branch`
+
+- `README.md`: adres panelu w tabeli najważniejszych adresów.
+- `docs/DOKUMENTACJA.md`: technologia frontendu, opis plików i budowy panelu oraz wiersz w tabeli „Realizacja funkcji m1”.
+- `docs/BRANCHES.md`: wiersz gałęzi `m1-frontend`.
+- `docs/COMMITS.md`: opisy commitów gałęzi `m1-frontend`.

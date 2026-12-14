@@ -10,6 +10,7 @@
 | Spring Data JPA (Hibernate) | mapowanie encji na tabele, repozytoria bez ręcznego SQL |
 | Bean Validation | walidacja danych wejściowych i encji adnotacjami |
 | Thymeleaf | strony HTML: strona główna i raport |
+| HTML, CSS, JavaScript (`fetch`) | panel użytkownika w `src/main/resources/static`, bez frameworka i bez etapu budowania |
 | H2 | domyślna baza: w pliku `./data/targi` (uruchomienie bez instalacji), w testach w pamięci |
 | PostgreSQL | opcjonalna baza produkcyjna, włączana profilem `postgres` |
 | springdoc-openapi | dokumentacja API i Swagger UI |
@@ -268,6 +269,36 @@ Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>
   (`/api/csv/{zbior}`) oraz list zasobów REST; adresy budowane są przez `th:href="@{...}"`, więc działają także
   przy zmienionej ścieżce kontekstu.
 
+### Szymon: panel użytkownika (frontend)
+
+Panel to statyczna strona obsługiwana pod `GET /app.html`. Nie wymaga zmian w backendzie: korzysta wyłącznie
+z istniejącego REST API (`/api/...`), więc pokazuje to, co zwraca backend, razem z jego walidacją i regułami.
+
+#### Pliki (`src/main/resources/static`)
+- `app.html`: szkielet strony (zakładki, komunikat, filtry, tabela, formularz).
+- `app.css`: prosty wygląd.
+- `app.js`: cała logika panelu.
+
+#### Budowa `app.js`
+- tablica `ZASOBY` opisuje każdy z ośmiu zasobów (klienci, biura, dostawcy, cennik, targi, umowy, zamówienia stoisk,
+  należności): adres API, kolumny tabeli, pola formularza, filtry i przejścia do powiązanych danych; reszta kodu
+  jest wspólna dla wszystkich zasobów.
+- `api(metoda, sciezka, cialo)` wysyła żądanie `fetch`; odpowiedź błędu (`status`, `komunikat`, `szczegoly`)
+  zamienia na wyjątek `BladApi`, który panel pokazuje jako komunikat nad tabelą (np. `409` przy usuwaniu klienta
+  mającego umowy albo lista pól z błędami walidacji przy `400`).
+- formularz dodawania i edycji (`POST` / `PUT`) budowany jest z opisu pól; pola powiązań (klient, biuro, targi,
+  umowa, pozycja cennika, wykonawca) są listami rozwijanymi wypełnianymi z API, dzięki czemu nowe rekordy
+  zawsze wskazują istniejące dane.
+- filtry zawężają tabelę po powiązaniach (np. zamówienia danego wykonawcy lub umowy), a przyciski przejść
+  (np. „Zamówienia” przy dostawcy, „Umowy” przy kliencie) otwierają powiązaną zakładkę z ustawionym filtrem.
+  Tabele z kwotami i powierzchnią mają w stopce sumę widocznych wierszy.
+- należności są tylko do odczytu, bo powstają razem z zamówieniem; panel pozwala je opłacić (`PATCH /oplac`)
+  i zmienić termin płatności (`PATCH /termin`).
+- zawartość strony budowana jest przez `createElement` i `textContent`, więc dane z bazy nie są wstawiane jako HTML.
+
+Ograniczenia: filtrowanie odbywa się w przeglądarce na pobranej liście, a wartości enumów (typ stoiska, strefa,
+rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić tam, jeśli zmienią się w backendzie.
+
 ## Realizacja funkcji m1
 
 | Funkcja m1 | Klasy i metody |
@@ -285,6 +316,7 @@ Zastosowanie wzorca Strategy (`CsvZbior<T>` wstrzykiwane jako `List<CsvZbior<?>>
 | Reguły wykonawcy zabudowy stoiska | `ZamowienieStoiskaService.zweryfikujWykonawce` (wymagany dostawca `ZABUDOWA` dla stoiska zabudowanego, zakaz wykonawcy dla własnej zabudowy) |
 | Cykl życia i obsługa należności (`/api/naleznosci`) | tworzenie/przeliczanie/usuwanie w `ZamowienieStoiskaService`; odczyt, opłacenie i zmiana terminu w `NaleznoscController` → `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) → `NaleznoscRepository` |
 | Strona główna z linkami do raportu, Swaggera, H2 i plików CSV (`/`) | `StronaGlownaController` (`templates/index.html`) |
+| Wprowadzanie, odczyt, aktualizacja i usuwanie danych z poziomu przeglądarki (`/app.html`) | `static/app.html`, `static/app.js`, `static/app.css` → istniejące kontrolery `/api/...` |
 | Raport umów na m² — JSON i strona HTML (`/api/raporty/umowy`, `/raport/umowy`) | `RaportApiController`, `RaportWebController` (`templates/raport/umowy.html`) → `RaportService.raportUmow` → `UmowaRaportDto.opis` |
 | Eksport i import pojedynczego zbioru CSV (`GET/POST /api/csv/{zbior}`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujZbior`, `importujZbior`) → `CsvService` + odpowiednia strategia `CsvZbior<T>` |
 | Zbiorczy eksport i import wszystkich zbiorów (`POST /api/csv/eksport-wszystko`, `POST /api/csv/import-wszystko`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujWszystko`, `importujWszystko`) z wycofaniem całej transakcji przy błędzie wiersza |
