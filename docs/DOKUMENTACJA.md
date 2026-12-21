@@ -37,7 +37,7 @@ Błędy obsługuje jedno miejsce, `GlobalExceptionHandler`:
 | `ForbiddenException` | 403 |
 | `NotFoundException` | 404 |
 | `BusinessRuleException` | 409 |
-| błędy walidacji, niepoprawny JSON | 400 |
+| błędy walidacji, niepoprawny JSON, błędne argumenty/nagłówki (`IllegalArgumentException`) | 400 |
 
 Odpowiedź błędu to JSON `{"status": ..., "komunikat": ..., "szczegoly": [...]}`.
 
@@ -324,6 +324,33 @@ z istniejącego REST API (`/api/...`), więc pokazuje to, co zwraca backend, raz
 Ograniczenia: filtrowanie odbywa się w przeglądarce na pobranej liście, a wartości enumów (typ stoiska, strefa,
 rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić tam, jeśli zmienią się w backendzie.
 
+### Osoba A: role, przełączanie użytkownika i uprawnienia (m2, etap 2A)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `AutoryzacjaInterceptor` | odczytuje nagłówki `X-Rola` i `X-Dostawca-Id` przed obsługą `/api/**`; brak `X-Rola` oznacza rolę domyślną `BIURO`, nieznana rola lub błędny/brakujący `X-Dostawca-Id` → `400`, nieistniejący dostawca (`DostawcaUslugRepository.existsById`) → `404`; czyści `ThreadLocal` w `preHandle` i `afterCompletion` | `HandlerInterceptor` |
+| `WebMvcConfig` | rejestruje `AutoryzacjaInterceptor` dla `/api/**` z wyłączeniem `/api/auth/uzytkownicy`; wstrzykuje `ObjectProvider` na `AktualnyUzytkownik` i `DostawcaUslugRepository`, aby zachować niezależność istniejących testów `@WebMvcTest` | `@Configuration`, `WebMvcConfigurer`, `ObjectProvider` |
+| `ProfilUzytkownikaDto` | opis profilu użytkownika do przełączania ról w UI (`rola`, `dostawcaId`, `etykieta`, `rodzajUslugi`); metody fabryczne `biuro()`, `ksiegowosc()`, `dostawca(DostawcaUslug)` | `record` |
+| `AuthService` | buduje listę dostępnych profili (Biuro targów, Księgowość oraz dostawcy z bazy posortowani alfabetycznie po nazwie) i zwraca aktywny profil na podstawie `AktualnyUzytkownik` | `@Service`, `@Transactional(readOnly = true)` |
+| `AuthController` | udostępnia `GET /api/auth/uzytkownicy` (lista profili) oraz `GET /api/auth/ja` (aktywny profil z nagłówków) | `@RestController` |
+| `OpenApiConfig` | konfiguruje metadane OpenAPI (`2.0`) i rejestruje opcjonalne nagłówki `X-Rola` oraz `X-Dostawca-Id` na operacjach w Swagger UI (pomija `/api/auth/uzytkownicy`, bez duplikacji parametrów) | `@Configuration`, `OpenAPI`, `OperationCustomizer` |
+
+**Decyzje projektowe:**
+- Brak nagłówka `X-Rola` oznacza domyślnie `BIURO` — zachowuje to pełną kompatybilność wsteczną z klientami i testami z kamienia m1.
+- Endpoint `/api/auth/uzytkownicy` jest wyłączony z interceptora, dzięki czemu użytkownik może zawsze pobrać listę profili i przełączyć rolę, nawet jeśli w przeglądarce został nieaktualny nagłówek `X-Dostawca-Id`.
+- Rola `KSIEGOWOSC` ma prawo zarówno do odczytu należności, jak i do ich rozliczania (`oplac`, `zmienTermin`), ponieważ w modelu biznesowym targów dział księgowości ewidencjonuje wpłaty i uzgadnia terminy płatności (nie może jednak tworzyć ani edytować umów, cenników i zamówień).
+
+#### Macierz uprawnień (m2)
+
+| Zasób | `BIURO` | `KSIEGOWOSC` | `DOSTAWCA` (`id = D`) |
+| --- | --- | --- | --- |
+| `/api/auth/**` | odczyt | odczyt | odczyt |
+| Firmy (`/api/klienci`, `/api/biura`, `/api/dostawcy`), Cennik (`/api/cennik`), Targi (`/api/targi`), Umowy (`/api/umowy`) | pełny CRUD | tylko odczyt (`GET`) | tylko odczyt (`GET`) |
+| Zamówienia stoisk (`/api/zamowienia-stoisk`) | pełny CRUD (wszystkie) | tylko odczyt (wszystkie) | tylko odczyt **własnych** (`wykonawcaId = D`); cudze/nieprzypisane → `403` |
+| Należności (`/api/naleznosci`) | odczyt + `oplac` + `termin` | odczyt + `oplac` + `termin` | brak dostępu (`403`) |
+| Raport umów (`/api/raporty/umowy`) | pełny odczyt | pełny odczyt | brak dostępu (`403`) |
+| Eksport / Import CSV (`/api/csv/**`) | pełny dostęp | brak dostępu (`403`) | brak dostępu (`403`) |
+
 ## Realizacja funkcji m1
 
 | Funkcja m1 | Klasy i metody |
@@ -346,6 +373,17 @@ rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić
 | Eksport i import pojedynczego zbioru CSV (`GET/POST /api/csv/{zbior}`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujZbior`, `importujZbior`) → `CsvService` + odpowiednia strategia `CsvZbior<T>` |
 | Zbiorczy eksport i import wszystkich zbiorów (`POST /api/csv/eksport-wszystko`, `POST /api/csv/import-wszystko`) | `CsvController` → `CsvSynchronizacjaService` (`eksportujWszystko`, `importujWszystko`) z wycofaniem całej transakcji przy błędzie wiersza |
 | Ładowanie danych przykładowych przy pierwszym starcie | `SeedDataRunner.run` (`zaladujJesliPustaBaza`) → `CsvSynchronizacjaService.importujWszystkoZeZrodla` (`src/main/resources/seed/*.csv`) |
+
+## Realizacja funkcji m2
+
+| Funkcja m2 | Klasy i metody |
+| --- | --- |
+| Przełączanie profilu użytkownika i odczyt bieżącej roli (`/api/auth/uzytkownicy`, `/api/auth/ja`) | `AuthController` → `AuthService` (`dostepneProfile`, `aktualnyProfil`) → `ProfilUzytkownikaDto`, `DostawcaUslugRepository` |
+| Identyfikacja roli przez nagłówki HTTP i dokumentacja w Swagger UI (`X-Rola`, `X-Dostawca-Id`) | `WebMvcConfig.addInterceptors` → `AutoryzacjaInterceptor` (`preHandle`, `afterCompletion`) → `AktualnyUzytkownik`; `OpenApiConfig.naglowkiAutoryzacjiCustomizer` |
+| Ograniczenie zapisu firm, cennika stoisk, targów, umów i zamówień stoisk do roli `BIURO` | `UprawnieniaService.wymagajBiura` w `AbstractFirmaService`, `PozycjaCennikaService`, `TargiService`, `UmowaService`, `ZamowienieStoiskaService` |
+| Filtrowanie zamówień stoisk dla dostawcy i blokada dostępu do cudzych (`403`) | `ZamowienieStoiskaService.findAll` (`findByWykonawcaId`), `ZamowienieStoiskaService.findById` → `UprawnieniaService.wymagajOdczytuZamowienia` |
+| Dostęp do należności i raportu umów wyłącznie dla `BIURO` i `KSIEGOWOSC` (`403` dla `DOSTAWCA`) | `UprawnieniaService.wymagajBiuraLubKsiegowosci` w `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) i `RaportService.raportUmow` |
+| Ograniczenie eksportu i importu CSV (`/api/csv/**`) wyłącznie do roli `BIURO` | `CsvController` (`pobierzZbior`, `wgrajZbior`, `eksportujWszystko`, `importujWszystko`) → `UprawnieniaService.wymagajBiura` |
 
 ## Schemat bazy
 

@@ -330,3 +330,41 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 
 - `docs/DOKUMENTACJA.md`: uzupełnienie architektury (`ForbiddenException` → `403`, pakiety `usluga` i `auth`), opis nowych klas modelu domeny i szkieletu uprawnień oraz dopisanie tabel `pozycja_cennika_uslug` i `zamowienie_uslugi` w schemacie bazy.
 - `docs/COMMITS.md`: szczegółowe opisy wszystkich commitów Etapu 0 na gałęzi `m2`.
+
+## Gałąź `m2-uprawnienia-auth`
+
+### Etap 2A: role, przełączanie użytkownika i uprawnienia
+
+#### `feat(auth): add header authorization interceptor and WebMvc config`
+
+- `docs/BRANCHES.md`: dopisany wiersz dla gałęzi `m2-uprawnienia-auth`.
+- `GlobalExceptionHandler`: obsługa `IllegalArgumentException` mapowana na kod HTTP `400 Bad Request` w formacie `ErrorResponse`.
+- `AutoryzacjaInterceptor`: `HandlerInterceptor` odczytujący nagłówki `X-Rola` i `X-Dostawca-Id` (brak `X-Rola` = domyślnie `BIURO`; nieznana rola, brak lub błędny format `X-Dostawca-Id` → `400`; nieistniejący dostawca → `404`), czyszczący `ThreadLocal` w `preHandle` oraz `afterCompletion`.
+- `WebMvcConfig`: rejestracja interceptora dla `/api/**` z wyłączeniem `/api/auth/uzytkownicy`; wstrzykiwanie `ObjectProvider` chroni istniejące testy `@WebMvcTest` przed wymuszeniem zależności auth.
+- testy: `AutoryzacjaInterceptorTest` (`@WebMvcTest`, 8 przypadków: domyślne `BIURO`, `KSIEGOWOSC` z czyszczeniem kontekstu, poprawny `DOSTAWCA`, błędy `400`/`404`, wyłączenie `/api/auth/uzytkownicy`).
+
+#### `feat(auth): add AuthController for user switching and OpenAPI headers`
+
+- `ProfilUzytkownikaDto`: rekord profilu użytkownika (`rola`, `dostawcaId`, `etykieta`, `rodzajUslugi`) z metodami fabrycznymi `biuro()`, `ksiegowosc()`, `dostawca(DostawcaUslug)`.
+- `AuthService`: zwraca listę dostępnych profili (Biuro targów, Księgowość oraz dostawcy z bazy posortowani po nazwie) i aktywny profil z `AktualnyUzytkownik`.
+- `AuthController`: endpointy `GET /api/auth/uzytkownicy` oraz `GET /api/auth/ja`.
+- `OpenApiConfig`: konfiguracja OpenAPI `2.0` oraz `OperationCustomizer` dodający w Swagger UI opcjonalne nagłówki `X-Rola` (z listą 3 ról) i `X-Dostawca-Id` (pomija `/api/auth/uzytkownicy`, bez duplikacji).
+- testy: `AuthControllerTest` (`@WebMvcTest`, 5 przypadków) oraz `OpenApiConfigTest` (czysty JUnit 5, 2 przypadki).
+
+#### `feat(auth): enforce write permissions across firm, price list, fair and contract services`
+
+- `AbstractFirmaService`, `FirmaKlientService`, `BiuroTargowService`, `DostawcaUslugService`: dodany `UprawnieniaService` jako ostatni parametr konstruktora i wywołanie `wymagajBiura()` w `create`, `update`, `delete` (odczyt pozostaje otwarty dla wszystkich ról).
+- `PozycjaCennikaService`, `TargiService`, `UmowaService`: dodany `UprawnieniaService` i wywołanie `wymagajBiura()` w `create`, `update`, `delete`.
+- testy: zaktualizowane konstruktory oraz dodane przypadki `403` (dla `KSIEGOWOSC` i `DOSTAWCA`) i odczytu w `FirmaKlientServiceTest`, `BiuroTargowServiceTest`, `DostawcaUslugServiceTest`, `PozycjaCennikaServiceTest`, `TargiServiceTest`, `UmowaServiceTest`.
+
+#### `feat(auth): enforce role-based access and filtering on orders, receivables, report and CSV`
+
+- `ZamowienieStoiskaService`: `findAll()` filtruje po `wykonawcaId` dla roli `DOSTAWCA`, `findById()` wywołuje `wymagajOdczytuZamowienia(...)` (`403` dla cudzych i nieprzypisanych zamówień), a operacje zapisu (`create`, `createWithNumer`, `update`, `delete`) wymagają roli `BIURO`.
+- `NaleznoscService`, `RaportService`: wywołanie `wymagajBiuraLubKsiegowosci()` we wszystkich metodach publicznych (`DOSTAWCA` → `403`).
+- `CsvController`: wywołanie `wymagajBiura()` we wszystkich czterech endpointach `/api/csv/**` (`KSIEGOWOSC` i `DOSTAWCA` → `403`).
+- testy: rozszerzone `ZamowienieServiceTest`, `NaleznoscServiceTest`, `RaportServiceTest` oraz `CsvControllerTest` (weryfikacja filtrowania i odpowiedzi `403`).
+
+#### `docs: document authorization module, permission matrix and m2-uprawnienia-auth branch`
+
+- `docs/DOKUMENTACJA.md`: obsługa `IllegalArgumentException` (`400`), opis klas Etapu 2A, uzasadnienie decyzji projektowych, macierz uprawnień m2 oraz sekcja „Realizacja funkcji m2”.
+- `docs/COMMITS.md`: szczegółowe opisy wszystkich 5 commitów na gałęzi `m2-uprawnienia-auth`.
