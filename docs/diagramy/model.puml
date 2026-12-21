@@ -1,0 +1,127 @@
+@startuml model
+title Model domeny: targi pracy
+
+skinparam classAttributeIconSize 0
+hide empty members
+
+package firma {
+  abstract class Firma {
+    - id : Long
+    - nazwa : String
+    - nip : String {unique}
+    - przedstawiciel : String
+    - email : String
+  }
+
+  class Adres <<Embeddable>> {
+    - ulica : String
+    - kodPocztowy : String
+    - miasto : String
+  }
+
+  class FirmaKlient {
+    - branza : String
+  }
+
+  class BiuroTargow
+
+  class DostawcaUslug {
+    - rodzajUslugi : RodzajUslugi
+  }
+
+  enum RodzajUslugi {
+    ZABUDOWA
+  }
+}
+
+package cennik {
+  class PozycjaCennika {
+    - id : Long
+    - typStoiska : TypStoiska
+    - strefa : Strefa
+    - cenaZaM2 : BigDecimal
+  }
+
+  enum TypStoiska {
+    POWIERZCHNIA_POD_WLASNA_ZABUDOWE
+    STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA
+  }
+
+  enum Strefa {
+    PAWILON_CENTRALNY
+    PAWILON_BOCZNY
+    TEREN_ZEWNETRZNY
+  }
+}
+
+package targi {
+  class Targi {
+    - id : Long
+    - nazwa : String {unique}
+    - dataOd : LocalDate
+    - dataDo : LocalDate
+  }
+}
+
+package umowa {
+  class Umowa {
+    - id : Long
+    - numer : String {unique}
+    - dataZawarcia : LocalDate
+  }
+}
+
+package zamowienie {
+  abstract class Zamowienie {
+    - id : Long
+    - numer : String {unique}
+    - dataZlozenia : LocalDate
+    + {abstract} obliczKwote() : BigDecimal
+  }
+
+  class ZamowienieStoiska {
+    - powierzchniaM2 : BigDecimal
+    + obliczKwote() : BigDecimal
+  }
+}
+
+package naleznosc {
+  class Naleznosc {
+    - id : Long
+    - kwota : BigDecimal
+    - terminPlatnosci : LocalDate
+    - status : StatusNaleznosci
+    - dataOplaty : LocalDate
+  }
+
+  enum StatusNaleznosci {
+    NIEOPLACONA
+    OPLACONA
+  }
+}
+
+Firma <|-- FirmaKlient
+Firma <|-- BiuroTargow
+Firma <|-- DostawcaUslug
+Firma "1" *-- "1" Adres : adres
+DostawcaUslug ..> RodzajUslugi
+
+PozycjaCennika ..> TypStoiska
+PozycjaCennika ..> Strefa
+
+Targi "*" --> "1" BiuroTargow : biuro
+
+Umowa "*" --> "1" FirmaKlient : klient
+Umowa "*" --> "1" BiuroTargow : biuro
+Umowa "*" --> "1" Targi : targi
+
+Umowa "1" -- "0..*" Zamowienie : zamowienia
+
+Zamowienie <|-- ZamowienieStoiska
+ZamowienieStoiska "*" --> "1" PozycjaCennika : pozycjaCennika
+ZamowienieStoiska "*" --> "0..1" DostawcaUslug : wykonawca
+
+Naleznosc "0..1" --> "1" Zamowienie : zamowienie
+Naleznosc ..> StatusNaleznosci
+
+@enduml
