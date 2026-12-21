@@ -11,4 +11,6 @@ public interface ZamowienieRepository extends JpaRepository<Zamowienie, Long> {
     List<Zamowienie> findByNumerStartingWith(String prefix);
 
     boolean existsByUmowaId(Long umowaId);
+
+    List<Zamowienie> findByUmowaId(Long umowaId);
 }
