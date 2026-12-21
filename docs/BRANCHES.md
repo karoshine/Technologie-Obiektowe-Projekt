@@ -11,3 +11,4 @@
 | `m1-domkniecie` | `m1` | Etap 3: domknięcie m1 (diagram modelu, uzupełnienie dokumentacji i opisów commitów, weryfikacja) | Szymon (integrator) |
 | `m1-frontend` | `m1` | Panel użytkownika: statyczny frontend do wprowadzania, odczytu, edycji i usuwania danych przez REST API | Szymon |
 | `m2` | `main` | Kamień milowy m2: rozszerzenie modelu o usługi dodatkowe, księgowość i uprawnienia oraz integracja gałęzi roboczych m2 | zespół / integrator |
+| `m2-uprawnienia-auth` | `m2` | Etap 2A: role użytkowników, interceptor nagłówków, przełączanie profilu i kontrola dostępu w API | Osoba A |
