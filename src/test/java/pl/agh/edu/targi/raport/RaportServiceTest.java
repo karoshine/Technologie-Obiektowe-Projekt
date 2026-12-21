@@ -1,11 +1,13 @@
 package pl.agh.edu.targi.raport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,9 +15,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.cennik.PozycjaCennika;
 import pl.agh.edu.targi.cennik.Strefa;
 import pl.agh.edu.targi.cennik.TypStoiska;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.firma.Adres;
 import pl.agh.edu.targi.firma.BiuroTargow;
 import pl.agh.edu.targi.firma.FirmaKlient;
@@ -30,11 +37,18 @@ class RaportServiceTest {
     @Mock
     private UmowaRepository umowaRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private RaportService service;
 
     @BeforeEach
     void setUp() {
-        service = new RaportService(umowaRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new RaportService(umowaRepository, new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static Umowa umowa(String numer, String nazwaKlienta) {
@@ -98,5 +112,22 @@ class RaportServiceTest {
 
         assertThat(wiersz.opis())
                 .isEqualTo("Umowa UM/2027/0003 zawarta z BioLab na 12,5 m² za kwotę 7 500,50 zł.");
+    }
+
+    @Test
+    void raportUmow_rolaKsiegowosc_zwracaRaport() {
+        Umowa umowa = umowa("UM/2027/0002", "FinCorp");
+        when(umowaRepository.findAll(Sort.by("numer"))).thenReturn(List.of(umowa));
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+
+        assertThat(service.raportUmow()).hasSize(1);
+    }
+
+    @Test
+    void raportUmow_rolaDostawca_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 5L));
+
+        assertThatThrownBy(() -> service.raportUmow())
+                .isInstanceOf(ForbiddenException.class);
     }
 }

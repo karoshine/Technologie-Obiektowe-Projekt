@@ -8,13 +8,20 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.zamowienie.ZamowienieStoiska;
 
@@ -24,11 +31,18 @@ class NaleznoscServiceTest {
     @Mock
     private NaleznoscRepository naleznoscRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private NaleznoscService service;
 
     @BeforeEach
     void setUp() {
-        service = new NaleznoscService(naleznoscRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new NaleznoscService(naleznoscRepository, new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static Naleznosc naleznosc(Long id, StatusNaleznosci status) {
@@ -103,5 +117,33 @@ class NaleznoscServiceTest {
         assertThatThrownBy(() -> service.findById(99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Nie znaleziono: Należność o id 99");
+    }
+
+    @Test
+    void operacje_rolaKsiegowosc_dozwolone() {
+        Naleznosc nieoplacona1 = naleznosc(1L, StatusNaleznosci.NIEOPLACONA);
+        Naleznosc nieoplacona2 = naleznosc(2L, StatusNaleznosci.NIEOPLACONA);
+        when(naleznoscRepository.findAll(Sort.by("id"))).thenReturn(List.of(nieoplacona1, nieoplacona2));
+        when(naleznoscRepository.findById(1L)).thenReturn(Optional.of(nieoplacona1));
+        when(naleznoscRepository.findById(2L)).thenReturn(Optional.of(nieoplacona2));
+
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+
+        assertThat(service.findAll(null)).hasSize(2);
+        assertThat(service.oplac(1L).status()).isEqualTo(StatusNaleznosci.OPLACONA);
+        LocalDate nowyTermin = LocalDate.of(2027, 6, 1);
+        assertThat(service.zmienTermin(2L, new ZmianaTerminuRequest(nowyTermin)).terminPlatnosci())
+                .isEqualTo(nowyTermin);
+    }
+
+    @Test
+    void operacje_rolaDostawca_rzucajaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 5L));
+
+        assertThatThrownBy(() -> service.findAll(null)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.findById(1L)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.oplac(1L)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.zmienTermin(1L, new ZmianaTerminuRequest(LocalDate.of(2027, 6, 1))))
+                .isInstanceOf(ForbiddenException.class);
     }
 }

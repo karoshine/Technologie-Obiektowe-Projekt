@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
 import pl.agh.edu.targi.common.NotFoundException;
 
@@ -13,13 +14,16 @@ import pl.agh.edu.targi.common.NotFoundException;
 public class NaleznoscService {
 
     private final NaleznoscRepository naleznoscRepository;
+    private final UprawnieniaService uprawnieniaService;
 
-    public NaleznoscService(NaleznoscRepository naleznoscRepository) {
+    public NaleznoscService(NaleznoscRepository naleznoscRepository, UprawnieniaService uprawnieniaService) {
         this.naleznoscRepository = naleznoscRepository;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
     public List<NaleznoscResponse> findAll(StatusNaleznosci status) {
+        uprawnieniaService.wymagajBiuraLubKsiegowosci();
         List<Naleznosc> naleznosci = status == null
                 ? naleznoscRepository.findAll(Sort.by("id"))
                 : naleznoscRepository.findByStatus(status).stream()
@@ -32,11 +36,13 @@ public class NaleznoscService {
 
     @Transactional(readOnly = true)
     public NaleznoscResponse findById(Long id) {
+        uprawnieniaService.wymagajBiuraLubKsiegowosci();
         return NaleznoscResponse.from(pobierz(id));
     }
 
     @Transactional
     public NaleznoscResponse oplac(Long id) {
+        uprawnieniaService.wymagajBiuraLubKsiegowosci();
         Naleznosc naleznosc = pobierz(id);
         if (naleznosc.getStatus() == StatusNaleznosci.OPLACONA) {
             throw new BusinessRuleException("Należność o id " + id + " jest już opłacona");
@@ -48,6 +54,7 @@ public class NaleznoscService {
 
     @Transactional
     public NaleznoscResponse zmienTermin(Long id, ZmianaTerminuRequest request) {
+        uprawnieniaService.wymagajBiuraLubKsiegowosci();
         Naleznosc naleznosc = pobierz(id);
         if (naleznosc.getStatus() == StatusNaleznosci.OPLACONA) {
             throw new BusinessRuleException("Nie można zmienić terminu płatności opłaconej należności");
