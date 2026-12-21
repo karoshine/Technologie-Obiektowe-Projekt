@@ -289,3 +289,44 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: technologia frontendu, opis plików i budowy panelu oraz wiersz w tabeli „Realizacja funkcji m1”.
 - `docs/BRANCHES.md`: wiersz gałęzi `m1-frontend`.
 - `docs/COMMITS.md`: opisy commitów gałęzi `m1-frontend`.
+
+## Gałąź `m2`
+
+### Etap 0: rozszerzenie modelu domeny i szkielet uprawnień
+
+#### `feat(common): add ForbiddenException and extend RodzajUslugi enum`
+
+- `GlobalExceptionHandler`: obsługa `ForbiddenException` mapowana na kod HTTP `403 Forbidden` w formacie `ErrorResponse`.
+- `RodzajUslugi`: rozszerzenie słownika specjalizacji dostawców o siedem nowych typów wymaganych w m2 (`MEDIA`, `WYDAWCA_KATALOGU`, `RESTAURACJA`, `HOTEL`, `PARKING`, `KOMISJA_KONKURSOWA`, `PLASTYK`) przy zachowaniu zgodności z `ZABUDOWA` (`EnumType.STRING`).
+- `docs/BRANCHES.md`: wpis dla gałęzi kamienia milowego `m2`.
+- testy: przypadek `403` w `GlobalExceptionHandlerTest` oraz testy walidacji wykonawcy innych rodzajów usług w `DostawcaUslugServiceTest` i `ZamowienieServiceTest`.
+
+#### `fix(common): add missing ForbiddenException class`
+
+- `ForbiddenException`: dodanie do repozytorium klasy wyjątku `ForbiddenException` pominiętej przy indeksowaniu nowego pliku w poprzednim commicie.
+
+#### `feat(usluga): add JednostkaMiary and PozycjaCennikaUslug entity with repository`
+
+- `JednostkaMiary`: enum jednostek rozliczeniowych usług dodatkowych (`SZT`, `STRONA`, `OSOBA`, `NOCLEG`, `PRODUKT`, `M`, `M2`) z metodą `czyWymagaCalkowitej()` odróżniającą pozycje sztukowe od metrażowych.
+- `PozycjaCennikaUslug`: encja pozycji cennika usług dodatkowych (`pozycja_cennika_uslug`) z unikalnym kodem, rodzajem usługi, jednostką, ceną jednostkową (skala 2), flagą `wymagaZabudowyOrganizatora` oraz wymogiem podania szczegółów zamówienia.
+- `PozycjaCennikaUslugRepository`: zapytania `findByKod`, `findByRodzajUslugi` oraz `findByWymagaZabudowyOrganizatora`.
+- testy: `JednostkaMiaryTest` oraz `PozycjaCennikaUslugRepositoryTest` (`@DataJpaTest`).
+
+#### `feat(zamowienie): add ZamowienieUslugi entity and extend repositories`
+
+- `ZamowienieUslugi`: nowa podklasa abstrakcyjnego `Zamowienie` (`@Inheritance(JOINED)`, tabela `zamowienie_uslugi`) z ilością, opcjonalnymi szczegółami, pozycją cennika usług i wymaganym wykonawcą; polimorficzne `obliczKwote()` = ilość × cena jednostkowa (skala 2, `HALF_UP`).
+- `ZamowienieUslugiRepository`: metody `existsByPozycjaCennikaUslugId`, `existsByWykonawcaId`, `findByWykonawcaId`, `findByUmowaId`.
+- `ZamowienieStoiskaRepository`, `ZamowienieRepository`, `DostawcaUslugRepository`: metody pomocnicze pod reguły m2 (weryfikacja posiadania stoiska i zabudowy organizatora w umowie, filtrowanie zamówień po wykonawcy i umowie, filtrowanie dostawców po rodzaju usługi).
+- testy: `ZamowienieUslugiTest` (czysty JUnit 5) oraz `ZamowienieUslugiRepositoryTest` (`@DataJpaTest` na pełnej hierarchii `Zamowienie`).
+
+#### `feat(auth): add user context and role permissions skeleton with tests`
+
+- `RolaUzytkownika`, `KontekstUzytkownika`: model trzech ról (`BIURO`, `KSIEGOWOSC`, `DOSTAWCA`) oraz domyślny kontekst `BIURO` zapewniający kompatybilność wsteczną istniejących testów m1.
+- `AktualnyUzytkownik`: komponent przechowujący aktywny kontekst użytkownika w `ThreadLocal`.
+- `UprawnieniaService`: wspólny serwis kontroli dostępu (`wymagajBiura`, `wymagajBiuraLubKsiegowosci`, `czyWidziZamowienie`, `wymagajOdczytuZamowienia` → `ForbiddenException`).
+- testy: `UprawnieniaServiceTest` (4 przypadki dla wszystkich ról, izolacji zamówień dostawcy i czyszczenia `ThreadLocal`).
+
+#### `docs: document M2 stage 0 domain extensions and commit log`
+
+- `docs/DOKUMENTACJA.md`: uzupełnienie architektury (`ForbiddenException` → `403`, pakiety `usluga` i `auth`), opis nowych klas modelu domeny i szkieletu uprawnień oraz dopisanie tabel `pozycja_cennika_uslug` i `zamowienie_uslugi` w schemacie bazy.
+- `docs/COMMITS.md`: szczegółowe opisy wszystkich commitów Etapu 0 na gałęzi `m2`.

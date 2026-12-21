@@ -21,7 +21,7 @@
 ## Architektura
 
 Kod jest podzielony według funkcji (package-by-feature) pod pakietem `pl.agh.edu.targi`:
-`common`, `firma`, `cennik`, `targi`, `umowa`, `zamowienie`, `naleznosc`, `raport`, `csv`.
+`common`, `auth`, `firma`, `cennik`, `usluga`, `targi`, `umowa`, `zamowienie`, `naleznosc`, `raport`, `csv`.
 
 W każdym pakiecie obowiązują te same warstwy:
 
@@ -34,6 +34,7 @@ Błędy obsługuje jedno miejsce, `GlobalExceptionHandler`:
 
 | Wyjątek | Kod HTTP |
 | --- | --- |
+| `ForbiddenException` | 403 |
 | `NotFoundException` | 404 |
 | `BusinessRuleException` | 409 |
 | błędy walidacji, niepoprawny JSON | 400 |
@@ -67,6 +68,11 @@ Mapowany na 404 przez `GlobalExceptionHandler`.
 
 Wyjątek niekontrolowany dla naruszeń reguł biznesowych (zajęty NIP, usuwanie rekordu z powiązaniami itp.).
 Mapowany na 409.
+
+#### `ForbiddenException`
+
+Wyjątek niekontrolowany (`extends RuntimeException`) dla prób wykonania operacji bez wymaganych uprawnień roli
+lub odczytu zasobu należącego do innego dostawcy usług. Mapowany na 403 przez `GlobalExceptionHandler`.
 
 #### `ErrorResponse`
 
@@ -128,11 +134,11 @@ zamówienie ma co najwyżej jedną należność (`0..1`), a należność dotyczy
 | `Firma` | wspólne dane każdej firmy: nazwa, NIP (10 cyfr, unikalny), adres, przedstawiciel, e-mail | klasa abstrakcyjna, dziedziczenie `@Inheritance(JOINED)` |
 | `FirmaKlient` | firma wystawiająca się na targach; dodatkowe pole `branza` | dziedziczy po `Firma` |
 | `BiuroTargow` | organizator targów, strona umów | dziedziczy po `Firma` |
-| `DostawcaUslug` | wykonawca usług; pole `rodzajUslugi` (w m1 tylko `ZABUDOWA`) | dziedziczy po `Firma` |
-| `RodzajUslugi` | rodzaje usług dostawców | enum |
+| `DostawcaUslug` | wykonawca usług targowych; pole `rodzajUslugi` określa specjalizację dostawcy | dziedziczy po `Firma` |
+| `RodzajUslugi` | rodzaje usług dostawców: `ZABUDOWA`, `MEDIA`, `WYDAWCA_KATALOGU`, `RESTAURACJA`, `HOTEL`, `PARKING`, `KOMISJA_KONKURSOWA`, `PLASTYK` | enum |
 | `FirmaRepository` | dostęp do całej hierarchii; `existsByNip` sprawdza NIP we wszystkich typach firm | repozytorium polimorficzne |
 | `FirmaBaseRepository<T extends Firma>` | wspólne repozytorium typów firm z `findByNip` | interfejs generyczny, `@NoRepositoryBean` |
-| `FirmaKlientRepository`, `BiuroTargowRepository`, `DostawcaUslugRepository` | repozytoria konkretnych typów | rozszerzają `FirmaBaseRepository` z konkretnym typem |
+| `FirmaKlientRepository`, `BiuroTargowRepository`, `DostawcaUslugRepository` | repozytoria konkretnych typów (`DostawcaUslugRepository` dodatkowo `findByRodzajUslugi`) | rozszerzają `FirmaBaseRepository` z konkretnym typem |
 
 Strategia `JOINED` tworzy tabelę `firma` ze wspólnymi kolumnami i po jednej tabeli na podklasę, połączonej
 kluczem głównym. Kolumna `nip` jest tylko w tabeli `firma`, więc jedno ograniczenie `UNIQUE` pilnuje
@@ -146,6 +152,14 @@ unikalności NIP w całej hierarchii: klient i dostawca nie mogą mieć tego sam
 | `Strefa` | pawilon centralny, pawilon boczny, teren zewnętrzny | enum |
 | `PozycjaCennika` | cena za m² dla pary (typ stoiska, strefa); para jest unikalna (`@UniqueConstraint`) | encja |
 | `PozycjaCennikaRepository` | `findByTypStoiskaAndStrefa` | Spring Data JPA |
+
+#### Pakiet `usluga`
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `JednostkaMiary` | jednostki rozliczeniowe usług dodatkowych: sztukowe/całkowite (`SZT`, `STRONA`, `OSOBA`, `NOCLEG`, `PRODUKT`) oraz ciągłe (`M`, `M2`); metoda `czyWymagaCalkowitej()` | enum z logiką domenową |
+| `PozycjaCennikaUslug` | pozycja cennika usług dodatkowych: unikalny `kod`, `nazwa`, `rodzajUslugi`, `jednostka`, `cenaJednostkowa` (skala 2), flaga `wymagaZabudowyOrganizatora` (usługi dostępne wyłącznie dla stoiska zabudowanego przez organizatora) oraz `wymagaSzczegolow` z opisem wymaganego uzupełnienia | encja, Bean Validation |
+| `PozycjaCennikaUslugRepository` | `findByKod`, `findByRodzajUslugi`, `findByWymagaZabudowyOrganizatora` | Spring Data JPA |
 
 #### Pakiet `targi`
 
@@ -167,11 +181,13 @@ unikalności NIP w całej hierarchii: klient i dostawca nie mogą mieć tego sam
 | --- | --- | --- |
 | `Zamowienie` | wspólne dane zamówienia: numer, data złożenia, umowa; deklaruje `obliczKwote()` | klasa abstrakcyjna, metoda abstrakcyjna, `@Inheritance(JOINED)` |
 | `ZamowienieStoiska` | zamówienie stoiska: powierzchnia, pozycja cennika, opcjonalny wykonawca; `obliczKwote()` = powierzchnia × cena za m², skala 2, `HALF_UP` | dziedziczy po `Zamowienie`, nadpisanie metody (polimorfizm) |
-| `ZamowienieRepository` | `findByNumer` (zwraca właściwą podklasę), `existsByUmowaId` | repozytorium polimorficzne |
-| `ZamowienieStoiskaRepository` | `existsByPozycjaCennikaId`, `existsByWykonawcaId` (blokady usuwania) | Spring Data JPA |
+| `ZamowienieUslugi` | zamówienie usługi dodatkowej: ilość, opcjonalne szczegóły (np. numery rejestracyjne pojazdów, opisy produktów do konkursu), pozycja cennika usług, wymagany wykonawca (`DostawcaUslug`); `obliczKwote()` = ilość × cena jednostkowa, skala 2, `HALF_UP` | dziedziczy po `Zamowienie`, nadpisanie metody (polimorfizm) |
+| `ZamowienieRepository` | `findByNumer`, `findByNumerStartingWith`, `existsByUmowaId`, `findByUmowaId` (zwraca polimorficznie stoiska i usługi) | repozytorium polimorficzne |
+| `ZamowienieStoiskaRepository` | `existsByPozycjaCennikaId`, `existsByWykonawcaId`, `findByWykonawcaId`, `findByUmowaId`, `existsByUmowaId`, `existsByUmowaIdAndPozycjaCennikaTypStoiska` | Spring Data JPA |
+| `ZamowienieUslugiRepository` | `existsByPozycjaCennikaUslugId`, `existsByWykonawcaId`, `findByWykonawcaId`, `findByUmowaId` | Spring Data JPA |
 
-`Zamowienie` jest abstrakcyjne, bo w m2 dojdą zamówienia wyposażenia i usług. Kod, który liczy kwoty
-(należności, raport), woła `obliczKwote()` na typie bazowym i nie musi znać konkretnego rodzaju zamówienia.
+`Zamowienie` jest abstrakcyjne i stanowi bazę dla `ZamowienieStoiska` oraz `ZamowienieUslugi`. Kod, który liczy kwoty
+(należności, raporty, księgowość), woła `obliczKwote()` na typie bazowym i działa polimorficznie dla obu rodzajów zamówień.
 
 #### Pakiet `naleznosc`
 
@@ -180,6 +196,15 @@ unikalności NIP w całej hierarchii: klient i dostawca nie mogą mieć tego sam
 | `StatusNaleznosci` | `NIEOPLACONA`, `OPLACONA` | enum |
 | `Naleznosc` | kwota, termin płatności, status, data opłaty; dokładnie jedna na zamówienie (`@OneToOne`, unikalny klucz obcy) | encja, odwołanie do typu bazowego `Zamowienie` |
 | `NaleznoscRepository` | `findByZamowienieId`, `findByZamowienieNumer`, `findByStatus` | Spring Data JPA |
+
+#### Pakiet `auth` (szkielet uprawnień — m2 etap 0)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `RolaUzytkownika` | role użytkowników systemu w kamieniu m2: `BIURO` (pełny dostęp), `KSIEGOWOSC` (odczyt danych i rozliczenia finansowe), `DOSTAWCA` (podgląd katalogów i wyłącznie własnych zamówień) | enum |
+| `KontekstUzytkownika` | powiązanie aktywnej roli z opcjonalnym identyfikatorem dostawcy (`dostawcaId`); metoda `domyslny()` zwraca `(BIURO, null)` | `record` |
+| `AktualnyUzytkownik` | przechowuje `KontekstUzytkownika` dla bieżącego wątku żądania HTTP (`pobierz`, `ustaw`, `wyczysc`); przy braku ustawionego kontekstu zwraca `BIURO`, zachowując kompatybilność z wywołaniami bez nagłówków | `@Component`, `ThreadLocal` |
+| `UprawnieniaService` | weryfikuje prawa dostępu (`wymagajBiura`, `wymagajBiuraLubKsiegowosci`, `czyWidziZamowienie`, `wymagajOdczytuZamowienia`) i zgłasza `ForbiddenException` (`403`) | `@Service` |
 
 ### Osoba A: moduł Firmy (etap 2A)
 
@@ -333,10 +358,12 @@ Tabele generuje Hibernate z encji. Klucze obce wskazują tabelę docelową.
 | `biuro_targow` | `id` → `firma` | |
 | `dostawca_uslug` | `id` → `firma`, `rodzaj_uslugi` | |
 | `pozycja_cennika` | `id`, `typ_stoiska`, `strefa`, `cena_za_m2` | (`typ_stoiska`, `strefa`) UNIQUE |
+| `pozycja_cennika_uslug` | `id`, `kod`, `nazwa`, `rodzaj_uslugi`, `jednostka`, `cena_jednostkowa`, `wymaga_zabudowy_organizatora`, `wymaga_szczegolow`, `opis_wymaganych_szczegolow` | `kod` UNIQUE |
 | `targi` | `id`, `nazwa`, `data_od`, `data_do`, `biuro_id` → `biuro_targow` | `nazwa` UNIQUE |
 | `umowa` | `id`, `numer`, `data_zawarcia`, `klient_id` → `firma_klient`, `biuro_id` → `biuro_targow`, `targi_id` → `targi` | `numer` UNIQUE |
 | `zamowienie` | `id`, `numer`, `data_zlozenia`, `umowa_id` → `umowa` | `numer` UNIQUE |
 | `zamowienie_stoiska` | `id` → `zamowienie`, `powierzchnia_m2`, `pozycja_cennika_id` → `pozycja_cennika`, `wykonawca_id` → `dostawca_uslug` (NULL dozwolony) | |
+| `zamowienie_uslugi` | `id` → `zamowienie`, `ilosc`, `szczegoly` (NULL dozwolony), `pozycja_cennika_uslug_id` → `pozycja_cennika_uslug`, `wykonawca_id` → `dostawca_uslug` | |
 | `naleznosc` | `id`, `kwota`, `termin_platnosci`, `status`, `data_oplaty`, `zamowienie_id` → `zamowienie` | `zamowienie_id` UNIQUE |
 
 Na H2 Hibernate tworzy też pomocnicze tabele `HT_…` i `HTE_…` dla hierarchii `JOINED`. Używa ich przy
