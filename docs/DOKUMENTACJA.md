@@ -369,6 +369,33 @@ rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić
 - Cennik usług podlega tej samej regule z macierzy uprawnień co pozostałe słowniki: odczyt dla wszystkich ról, zapis wyłącznie dla `BIURO` (`UprawnieniaService.wymagajBiura` w `create`, `update`, `delete`).
 - Osobne komunikaty `409` przy usuwaniu dostawcy („zamówienia stoiska" vs „zamówienia usługi dodatkowej") pozwalają od razu rozpoznać, które powiązanie blokuje operację.
 
+### Osoba C: zamówienia usług dodatkowych i zbiorczy widok zamówień (m2, etap 2C)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `ZamowienieUslugiRequest` | dane wejściowe zamówienia usługi (`dataZlozenia`, `umowaId`, `pozycjaCennikaUslugId`, `ilosc > 0`, `wykonawcaId`, opcjonalne `szczegoly` max 1000) | `record`, Bean Validation |
+| `ZamowienieUslugiResponse` | odpowiedź API z danymi umowy, pozycji cennika (kod, nazwa, rodzaj, jednostka, cena jednostkowa), wykonawcy oraz kwotą z `obliczKwote()`; metoda fabryczna `from(ZamowienieUslugi)` | `record`, metoda fabryczna, polimorfizm (`obliczKwote`) |
+| `ZamowienieUslugiService` | logika zamówień usług dodatkowych: `findAll(umowaId)`, `findById`, `create`, `createWithNumer`, `update`, `delete`; reguły domenowe, cykl życia należności i kontrola dostępu | `@Service`, `@Transactional`, `UprawnieniaService`, `NumerZamowieniaGenerator` |
+| `ZamowienieUslugiController` | REST CRUD pod `/api/zamowienia-uslug`: `GET` z opcjonalnym `?umowaId=`, `GET /{id}`, `POST` (`201`), `PUT /{id}`, `DELETE /{id}` (`204`) | `@RestController`, `@Valid`, `@RequestParam` |
+| `ZamowienieZbiorczeResponse` | wspólna reprezentacja zamówienia dowolnego typu (`typ` = `STOISKO` albo `USLUGA`, opis, klient, wykonawca, kwota, status należności) | `record` |
+| `ZamowienieZbiorczeService` | łączy zamówienia stoisk i usług w jedną listę (`findAll(umowaId)`), rozpoznaje typ przez `instanceof`, kwotę liczy polimorficznym `obliczKwote()`, filtruje wynik według roli i dołącza status należności | `@Service`, `@Transactional(readOnly = true)`, polimorfizm, `instanceof` ze wzorcem |
+| `ZamowienieZbiorczeController` | `GET /api/zamowienia` z opcjonalnym `?umowaId=` | `@RestController`, `@RequestParam` |
+
+**Reguły domenowe zamówienia usługi** (sprawdzane w tej kolejności, przy braku obiektu `404`, przy naruszeniu `409`):
+- umowa musi zawierać zamówienie stoiska (`ZamowienieStoiskaRepository.existsByUmowaId`),
+- pozycja z flagą `wymagaZabudowyOrganizatora` wymaga w umowie stoiska zabudowanego przez organizatora (`existsByUmowaIdAndPozycjaCennikaTypStoiska`),
+- rodzaj usługi wykonawcy musi być zgodny z rodzajem pozycji cennika,
+- dla jednostek całkowitych (wszystkie poza `M` i `M2`, `JednostkaMiary.czyWymagaCalkowitej`) ilość nie może mieć części ułamkowej,
+- ilość jest normalizowana do skali 2 (`HALF_UP`) i po zaokrągleniu musi być większa od 0,
+- pozycja z flagą `wymagaSzczegolow` wymaga niepustych szczegółów; komunikat błędu zawiera podpowiedź z `opisWymaganychSzczegolow`.
+
+**Decyzje projektowe:**
+- Cykl życia należności jest taki sam jak przy zamówieniach stoisk: `create` tworzy należność `NIEOPLACONA` z terminem 14 dni od daty złożenia i kwotą z `obliczKwote()`, `update` przelicza kwotę nieopłaconej należności, `delete` usuwa należność razem z zamówieniem, a należność `OPLACONA` blokuje zmianę i usunięcie (`409`).
+- W `create` walidacja poprzedza generowanie numeru, więc nieudane żądanie nie zużywa numeru z `NumerZamowieniaGenerator`.
+- Zapis (`create`, `createWithNumer`, `update`, `delete`) wymaga roli `BIURO`; `findAll` dla roli `DOSTAWCA` zwraca wyłącznie jego zamówienia, a `findById` cudzego zamówienia kończy się `403` (`wymagajOdczytuZamowienia`).
+- Widok zbiorczy rozpoznaje typ zamówienia przez `instanceof`, a nie przez nowe metody w encjach, żeby nie zmieniać klas z modelu domeny innych osób; nowy podtyp zamówienia bez obsługi zgłasza `IllegalStateException`.
+- Statusy należności w widoku zbiorczym pobierane są jednym zapytaniem (`NaleznoscRepository.findAll`) zamiast osobnego zapytania na każde zamówienie; dla roli `DOSTAWCA` należności nie są odczytywane, a `statusNaleznosci` ma wartość `null` (zgodnie z macierzą uprawnień).
+
 ## Realizacja funkcji m1
 
 | Funkcja m1 | Klasy i metody |
@@ -408,6 +435,12 @@ rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić
 | Unikalny kod pozycji cennika usług i cena w skali 2 (`HALF_UP`) | `PozycjaCennikaUslugService.create`, `update` (`PozycjaCennikaUslugRepository.findByKod`, `normalizujCene`) |
 | Blokada usunięcia pozycji cennika usług użytej w zamówieniu usługi | `PozycjaCennikaUslugService.delete` → `ZamowienieUslugiRepository.existsByPozycjaCennikaUslugId` |
 | Ograniczenie zapisu cennika usług dodatkowych do roli `BIURO` | `PozycjaCennikaUslugService` (`create`, `update`, `delete`) → `UprawnieniaService.wymagajBiura` |
+| CRUD zamówień usług dodatkowych (`/api/zamowienia-uslug`) | `ZamowienieUslugiController` → `ZamowienieUslugiService` (`findAll`, `findById`, `create`, `createWithNumer`, `update`, `delete`) → `ZamowienieUslugiRepository` |
+| Warunki zamówienia usługi: stoisko w umowie, stoisko zabudowane przez organizatora, zgodność rodzaju wykonawcy | `ZamowienieUslugiService.zweryfikuj` → `ZamowienieStoiskaRepository.existsByUmowaId`, `existsByUmowaIdAndPozycjaCennikaTypStoiska` |
+| Ilość całkowita dla jednostek niemierzalnych w ułamkach, skala 2 i wymagane szczegóły | `ZamowienieUslugiService.zweryfikuj` → `JednostkaMiary.czyWymagaCalkowitej`, `PozycjaCennikaUslug.isWymagaSzczegolow` |
+| Należność zamówienia usługi: utworzenie, przeliczenie, usunięcie i blokada dla opłaconej | `ZamowienieUslugiService` (`create`, `update`, `delete`) → `NaleznoscRepository`, `Naleznosc.setKwota` |
+| Ograniczenie zapisu zamówień usług do `BIURO` oraz filtrowanie i dostęp dla `DOSTAWCA` | `ZamowienieUslugiService` → `UprawnieniaService.wymagajBiura`, `wymagajOdczytuZamowienia`, `findByWykonawcaId` |
+| Zbiorczy widok zamówień stoisk i usług (`GET /api/zamowienia`) z filtrem po umowie i rolą | `ZamowienieZbiorczeController` → `ZamowienieZbiorczeService.findAll` → `ZamowienieRepository`, `NaleznoscRepository`, `UprawnieniaService.czyWidziZamowienie` |
 
 ## Schemat bazy
 
