@@ -4,6 +4,7 @@ import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.firma.BiuroTargow;
@@ -23,6 +24,7 @@ public class UmowaService {
     private final TargiRepository targiRepository;
     private final ZamowienieRepository zamowienieRepository;
     private final NumerUmowyGenerator numerGenerator;
+    private final UprawnieniaService uprawnieniaService;
 
     public UmowaService(
             UmowaRepository umowaRepository,
@@ -30,13 +32,15 @@ public class UmowaService {
             BiuroTargowRepository biuroRepository,
             TargiRepository targiRepository,
             ZamowienieRepository zamowienieRepository,
-            NumerUmowyGenerator numerGenerator) {
+            NumerUmowyGenerator numerGenerator,
+            UprawnieniaService uprawnieniaService) {
         this.umowaRepository = umowaRepository;
         this.klientRepository = klientRepository;
         this.biuroRepository = biuroRepository;
         this.targiRepository = targiRepository;
         this.zamowienieRepository = zamowienieRepository;
         this.numerGenerator = numerGenerator;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
@@ -53,6 +57,7 @@ public class UmowaService {
 
     @Transactional
     public UmowaResponse create(UmowaRequest request) {
+        uprawnieniaService.wymagajBiura();
         FirmaKlient klient = pobierzKlienta(request.klientId());
         BiuroTargow biuro = pobierzBiuro(request.biuroId());
         Targi targi = pobierzTargi(request.targiId());
@@ -65,6 +70,7 @@ public class UmowaService {
 
     @Transactional
     public UmowaResponse update(Long id, UmowaRequest request) {
+        uprawnieniaService.wymagajBiura();
         Umowa umowa = pobierzUmowe(id);
         FirmaKlient klient = pobierzKlienta(request.klientId());
         BiuroTargow biuro = pobierzBiuro(request.biuroId());
@@ -80,6 +86,7 @@ public class UmowaService {
 
     @Transactional
     public void delete(Long id) {
+        uprawnieniaService.wymagajBiura();
         Umowa umowa = pobierzUmowe(id);
         if (zamowienieRepository.existsByUmowaId(id)) {
             throw new BusinessRuleException("Nie można usunąć umowy, która ma przypisane zamówienia");

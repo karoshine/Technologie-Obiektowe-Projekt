@@ -1,6 +1,7 @@
 package pl.agh.edu.targi.firma;
 
 import org.springframework.stereotype.Service;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
 import pl.agh.edu.targi.targi.TargiRepository;
 import pl.agh.edu.targi.umowa.UmowaRepository;
@@ -12,8 +13,9 @@ public class BiuroTargowService extends AbstractFirmaService<BiuroTargow, BiuroR
     private final UmowaRepository umowaRepository;
 
     public BiuroTargowService(BiuroTargowRepository repository, FirmaRepository firmaRepository,
-            TargiRepository targiRepository, UmowaRepository umowaRepository) {
-        super(repository, firmaRepository);
+            TargiRepository targiRepository, UmowaRepository umowaRepository,
+            UprawnieniaService uprawnieniaService) {
+        super(repository, firmaRepository, uprawnieniaService);
         this.targiRepository = targiRepository;
         this.umowaRepository = umowaRepository;
     }

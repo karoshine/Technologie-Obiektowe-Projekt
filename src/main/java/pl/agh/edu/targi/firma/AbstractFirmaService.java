@@ -3,6 +3,7 @@ package pl.agh.edu.targi.firma;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
 import pl.agh.edu.targi.common.NotFoundException;
 
@@ -10,10 +11,13 @@ public abstract class AbstractFirmaService<T extends Firma, Q extends FirmaReque
 
     private final FirmaBaseRepository<T> repository;
     private final FirmaRepository firmaRepository;
+    private final UprawnieniaService uprawnieniaService;
 
-    protected AbstractFirmaService(FirmaBaseRepository<T> repository, FirmaRepository firmaRepository) {
+    protected AbstractFirmaService(FirmaBaseRepository<T> repository, FirmaRepository firmaRepository,
+            UprawnieniaService uprawnieniaService) {
         this.repository = repository;
         this.firmaRepository = firmaRepository;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
@@ -30,6 +34,7 @@ public abstract class AbstractFirmaService<T extends Firma, Q extends FirmaReque
 
     @Transactional
     public R create(Q request) {
+        uprawnieniaService.wymagajBiura();
         if (firmaRepository.existsByNip(request.nip())) {
             throw nipZajety(request.nip());
         }
@@ -38,6 +43,7 @@ public abstract class AbstractFirmaService<T extends Firma, Q extends FirmaReque
 
     @Transactional
     public R update(Long id, Q request) {
+        uprawnieniaService.wymagajBiura();
         T firma = pobierz(id);
         if (firmaRepository.existsByNipAndIdNot(request.nip(), id)) {
             throw nipZajety(request.nip());
@@ -53,6 +59,7 @@ public abstract class AbstractFirmaService<T extends Firma, Q extends FirmaReque
 
     @Transactional
     public void delete(Long id) {
+        uprawnieniaService.wymagajBiura();
         T firma = pobierz(id);
         sprawdzCzyMoznaUsunac(firma);
         repository.delete(firma);

@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.zamowienie.ZamowienieStoiskaRepository;
@@ -16,12 +17,15 @@ public class PozycjaCennikaService {
 
     private final PozycjaCennikaRepository repository;
     private final ZamowienieStoiskaRepository zamowienieStoiskaRepository;
+    private final UprawnieniaService uprawnieniaService;
 
     public PozycjaCennikaService(
             PozycjaCennikaRepository repository,
-            ZamowienieStoiskaRepository zamowienieStoiskaRepository) {
+            ZamowienieStoiskaRepository zamowienieStoiskaRepository,
+            UprawnieniaService uprawnieniaService) {
         this.repository = repository;
         this.zamowienieStoiskaRepository = zamowienieStoiskaRepository;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
@@ -38,6 +42,7 @@ public class PozycjaCennikaService {
 
     @Transactional
     public PozycjaCennikaResponse create(PozycjaCennikaRequest request) {
+        uprawnieniaService.wymagajBiura();
         if (repository.findByTypStoiskaAndStrefa(request.typStoiska(), request.strefa()).isPresent()) {
             throw paraZajeta(request.typStoiska(), request.strefa());
         }
@@ -48,6 +53,7 @@ public class PozycjaCennikaService {
 
     @Transactional
     public PozycjaCennikaResponse update(Long id, PozycjaCennikaRequest request) {
+        uprawnieniaService.wymagajBiura();
         PozycjaCennika pozycja = pobierz(id);
         Optional<PozycjaCennika> istniejaca = repository.findByTypStoiskaAndStrefa(
                 request.typStoiska(), request.strefa());
@@ -62,6 +68,7 @@ public class PozycjaCennikaService {
 
     @Transactional
     public void delete(Long id) {
+        uprawnieniaService.wymagajBiura();
         PozycjaCennika pozycja = pobierz(id);
         if (zamowienieStoiskaRepository.existsByPozycjaCennikaId(id)) {
             throw new BusinessRuleException("Nie można usunąć pozycji cennika użytej w zamówieniu stoiska");
