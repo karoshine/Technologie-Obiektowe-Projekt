@@ -1,10 +1,14 @@
 package pl.agh.edu.targi.zamowienie;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.cennik.PozycjaCennika;
 import pl.agh.edu.targi.cennik.PozycjaCennikaRepository;
 import pl.agh.edu.targi.cennik.TypStoiska;
@@ -31,6 +35,7 @@ public class ZamowienieStoiskaService {
     private final DostawcaUslugRepository dostawcaUslugRepository;
     private final NaleznoscRepository naleznoscRepository;
     private final NumerZamowieniaGenerator numerGenerator;
+    private final UprawnieniaService uprawnieniaService;
 
     public ZamowienieStoiskaService(
             ZamowienieStoiskaRepository zamowienieStoiskaRepository,
@@ -39,7 +44,8 @@ public class ZamowienieStoiskaService {
             PozycjaCennikaRepository pozycjaCennikaRepository,
             DostawcaUslugRepository dostawcaUslugRepository,
             NaleznoscRepository naleznoscRepository,
-            NumerZamowieniaGenerator numerGenerator) {
+            NumerZamowieniaGenerator numerGenerator,
+            UprawnieniaService uprawnieniaService) {
         this.zamowienieStoiskaRepository = zamowienieStoiskaRepository;
         this.zamowienieRepository = zamowienieRepository;
         this.umowaRepository = umowaRepository;
@@ -47,28 +53,41 @@ public class ZamowienieStoiskaService {
         this.dostawcaUslugRepository = dostawcaUslugRepository;
         this.naleznoscRepository = naleznoscRepository;
         this.numerGenerator = numerGenerator;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
     public List<ZamowienieStoiskaResponse> findAll() {
-        return zamowienieStoiskaRepository.findAll(Sort.by("id")).stream()
+        KontekstUzytkownika kontekst = uprawnieniaService.aktualny();
+        List<ZamowienieStoiska> zamowienia = kontekst.rola() == RolaUzytkownika.DOSTAWCA
+                ? zamowienieStoiskaRepository.findByWykonawcaId(kontekst.dostawcaId()).stream()
+                        .sorted(Comparator.comparing(ZamowienieStoiska::getId,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
+                        .toList()
+                : zamowienieStoiskaRepository.findAll(Sort.by("id"));
+        return zamowienia.stream()
                 .map(ZamowienieStoiskaResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public ZamowienieStoiskaResponse findById(Long id) {
-        return ZamowienieStoiskaResponse.from(pobierzZamowienie(id));
+        ZamowienieStoiska zamowienie = pobierzZamowienie(id);
+        Long wykonawcaId = zamowienie.getWykonawca() != null ? zamowienie.getWykonawca().getId() : null;
+        uprawnieniaService.wymagajOdczytuZamowienia(wykonawcaId);
+        return ZamowienieStoiskaResponse.from(zamowienie);
     }
 
     @Transactional
     public ZamowienieStoiskaResponse create(ZamowienieStoiskaRequest request) {
+        uprawnieniaService.wymagajBiura();
         String numer = numerGenerator.nastepnyNumer(request.dataZlozenia());
         return utworzZNumerem(numer, request);
     }
 
     @Transactional
     public ZamowienieStoiskaResponse createWithNumer(String numer, ZamowienieStoiskaRequest request) {
+        uprawnieniaService.wymagajBiura();
         if (zamowienieRepository.findByNumer(numer).isPresent()) {
             throw new BusinessRuleException("Zamówienie o numerze " + numer + " już istnieje");
         }
@@ -77,6 +96,7 @@ public class ZamowienieStoiskaService {
 
     @Transactional
     public ZamowienieStoiskaResponse update(Long id, ZamowienieStoiskaRequest request) {
+        uprawnieniaService.wymagajBiura();
         ZamowienieStoiska zamowienie = pobierzZamowienie(id);
         Naleznosc naleznosc = naleznoscRepository.findByZamowienieId(id).orElse(null);
         if (naleznosc != null && naleznosc.getStatus() == StatusNaleznosci.OPLACONA) {
@@ -102,6 +122,7 @@ public class ZamowienieStoiskaService {
 
     @Transactional
     public void delete(Long id) {
+        uprawnieniaService.wymagajBiura();
         ZamowienieStoiska zamowienie = pobierzZamowienie(id);
         Naleznosc naleznosc = naleznoscRepository.findByZamowienieId(id).orElse(null);
         if (naleznosc != null) {

@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.umowa.Umowa;
 import pl.agh.edu.targi.umowa.UmowaRepository;
 import pl.agh.edu.targi.zamowienie.Zamowienie;
@@ -15,13 +16,16 @@ import pl.agh.edu.targi.zamowienie.ZamowienieStoiska;
 public class RaportService {
 
     private final UmowaRepository umowaRepository;
+    private final UprawnieniaService uprawnieniaService;
 
-    public RaportService(UmowaRepository umowaRepository) {
+    public RaportService(UmowaRepository umowaRepository, UprawnieniaService uprawnieniaService) {
         this.umowaRepository = umowaRepository;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @Transactional(readOnly = true)
     public List<UmowaRaportDto> raportUmow() {
+        uprawnieniaService.wymagajBiuraLubKsiegowosci();
         return umowaRepository.findAll(Sort.by("numer")).stream()
                 .map(this::doWierszaRaportu)
                 .toList();

@@ -9,19 +9,27 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.cennik.PozycjaCennika;
 import pl.agh.edu.targi.cennik.PozycjaCennikaRepository;
 import pl.agh.edu.targi.cennik.Strefa;
 import pl.agh.edu.targi.cennik.TypStoiska;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.firma.Adres;
 import pl.agh.edu.targi.firma.BiuroTargow;
@@ -62,10 +70,12 @@ class ZamowienieServiceTest {
     @Mock
     private NumerZamowieniaGenerator numerGenerator;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private ZamowienieStoiskaService service;
 
     @BeforeEach
     void setUp() {
+        aktualnyUzytkownik = new AktualnyUzytkownik();
         service = new ZamowienieStoiskaService(
                 zamowienieStoiskaRepository,
                 zamowienieRepository,
@@ -73,7 +83,13 @@ class ZamowienieServiceTest {
                 pozycjaCennikaRepository,
                 dostawcaUslugRepository,
                 naleznoscRepository,
-                numerGenerator);
+                numerGenerator,
+                new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static Umowa umowa(Long id) {
@@ -285,5 +301,99 @@ class ZamowienieServiceTest {
         assertThatThrownBy(() -> service.findById(99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Nie znaleziono: Zamówienie stoiska o id 99");
+    }
+
+    @Test
+    void findAll_rolaDostawca_zwracaTylkoWlasneZamowienia() {
+        Umowa umowa = umowa(1L);
+        PozycjaCennika pozycja = pozycja(2L, TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                new BigDecimal("600.00"));
+        ZamowienieStoiska wlasne = new ZamowienieStoiska("ZAM/2027/0001", DATA_ZLOZENIA, umowa,
+                new BigDecimal("12.00"), pozycja, dostawca(3L));
+        ReflectionTestUtils.setField(wlasne, "id", 10L);
+        when(zamowienieStoiskaRepository.findByWykonawcaId(3L)).thenReturn(List.of(wlasne));
+
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 3L));
+
+        List<ZamowienieStoiskaResponse> wynik = service.findAll();
+
+        assertThat(wynik).hasSize(1);
+        assertThat(wynik.getFirst().wykonawcaId()).isEqualTo(3L);
+        verify(zamowienieStoiskaRepository).findByWykonawcaId(3L);
+        verify(zamowienieStoiskaRepository, never()).findAll(any(Sort.class));
+    }
+
+    @Test
+    void findAll_rolaKsiegowosc_zwracaWszystkieZamowienia() {
+        Umowa umowa = umowa(1L);
+        PozycjaCennika pozycja = pozycja(2L, TypStoiska.POWIERZCHNIA_POD_WLASNA_ZABUDOWE,
+                new BigDecimal("400.00"));
+        ZamowienieStoiska zamowienie = new ZamowienieStoiska("ZAM/2027/0001", DATA_ZLOZENIA, umowa,
+                new BigDecimal("10.00"), pozycja, null);
+        when(zamowienieStoiskaRepository.findAll(any(Sort.class))).thenReturn(List.of(zamowienie));
+
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+
+        assertThat(service.findAll()).hasSize(1);
+        verify(zamowienieStoiskaRepository).findAll(any(Sort.class));
+    }
+
+    @Test
+    void findById_rolaDostawcaWlasneZamowienie_zwracaZamowienie() {
+        Umowa umowa = umowa(1L);
+        PozycjaCennika pozycja = pozycja(2L, TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                new BigDecimal("600.00"));
+        ZamowienieStoiska wlasne = new ZamowienieStoiska("ZAM/2027/0001", DATA_ZLOZENIA, umowa,
+                new BigDecimal("12.00"), pozycja, dostawca(3L));
+        ReflectionTestUtils.setField(wlasne, "id", 10L);
+        when(zamowienieStoiskaRepository.findById(10L)).thenReturn(Optional.of(wlasne));
+
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 3L));
+
+        ZamowienieStoiskaResponse wynik = service.findById(10L);
+
+        assertThat(wynik.id()).isEqualTo(10L);
+        assertThat(wynik.wykonawcaId()).isEqualTo(3L);
+    }
+
+    @Test
+    void findById_rolaDostawcaCudzeLubBezWykonawcy_rzucaForbiddenException() {
+        Umowa umowa = umowa(1L);
+        PozycjaCennika pozycja = pozycja(2L, TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                new BigDecimal("600.00"));
+        ZamowienieStoiska cudze = new ZamowienieStoiska("ZAM/2027/0001", DATA_ZLOZENIA, umowa,
+                new BigDecimal("12.00"), pozycja, dostawca(4L));
+        ZamowienieStoiska bezWykonawcy = new ZamowienieStoiska("ZAM/2027/0002", DATA_ZLOZENIA, umowa,
+                new BigDecimal("10.00"), pozycja, null);
+        when(zamowienieStoiskaRepository.findById(10L)).thenReturn(Optional.of(cudze));
+        when(zamowienieStoiskaRepository.findById(11L)).thenReturn(Optional.of(bezWykonawcy));
+
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 3L));
+
+        assertThatThrownBy(() -> service.findById(10L)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.findById(11L)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void zapis_rolaKsiegowoscIDostawca_rzucaForbiddenException() {
+        ZamowienieStoiskaRequest request = new ZamowienieStoiskaRequest(
+                DATA_ZLOZENIA, 1L, new BigDecimal("12.00"), 2L, 3L);
+
+        for (KontekstUzytkownika kontekst : List.of(
+                new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null),
+                new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 3L))) {
+            aktualnyUzytkownik.ustaw(kontekst);
+
+            assertThatThrownBy(() -> service.create(request)).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> service.createWithNumer("ZAM/2027/0099", request))
+                    .isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> service.update(10L, request)).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> service.delete(10L)).isInstanceOf(ForbiddenException.class);
+        }
+
+        verify(zamowienieStoiskaRepository, never()).save(any());
+        verify(zamowienieStoiskaRepository, never()).delete(any());
+        verify(naleznoscRepository, never()).save(any());
+        verify(naleznoscRepository, never()).delete(any());
     }
 }

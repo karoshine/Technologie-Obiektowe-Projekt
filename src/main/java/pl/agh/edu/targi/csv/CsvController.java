@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.ErrorResponse;
 
 @RestController
@@ -28,13 +29,16 @@ public class CsvController {
     private static final MediaType CSV_UTF8 = MediaType.parseMediaType("text/csv;charset=UTF-8");
 
     private final CsvSynchronizacjaService synchronizacjaService;
+    private final UprawnieniaService uprawnieniaService;
 
-    public CsvController(CsvSynchronizacjaService synchronizacjaService) {
+    public CsvController(CsvSynchronizacjaService synchronizacjaService, UprawnieniaService uprawnieniaService) {
         this.synchronizacjaService = synchronizacjaService;
+        this.uprawnieniaService = uprawnieniaService;
     }
 
     @GetMapping("/{zbior}")
     public ResponseEntity<byte[]> pobierzZbior(@PathVariable String zbior) {
+        uprawnieniaService.wymagajBiura();
         byte[] zawartosc = synchronizacjaService.eksportujZbior(zbior);
         HttpHeaders naglowki = new HttpHeaders();
         naglowki.setContentType(CSV_UTF8);
@@ -44,6 +48,7 @@ public class CsvController {
 
     @PostMapping(value = "/{zbior}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public CsvImportWynik wgrajZbior(@PathVariable String zbior, @RequestParam("plik") MultipartFile plik) {
+        uprawnieniaService.wymagajBiura();
         String nazwaPliku = (plik.getOriginalFilename() == null || plik.getOriginalFilename().isBlank())
                 ? zbior + ".csv"
                 : plik.getOriginalFilename();
@@ -56,12 +61,14 @@ public class CsvController {
 
     @PostMapping("/eksport-wszystko")
     public CsvEksportWszystkoResponse eksportujWszystko() {
+        uprawnieniaService.wymagajBiura();
         List<String> pliki = synchronizacjaService.eksportujWszystko(KATALOG_EKSPORTU);
         return new CsvEksportWszystkoResponse("./export/", pliki);
     }
 
     @PostMapping("/import-wszystko")
     public List<CsvImportWynik> importujWszystko() {
+        uprawnieniaService.wymagajBiura();
         return synchronizacjaService.importujWszystko(KATALOG_EKSPORTU);
     }
 

@@ -9,13 +9,19 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.firma.Adres;
 import pl.agh.edu.targi.firma.BiuroTargow;
@@ -30,11 +36,19 @@ class TargiServiceTest {
     @Mock
     private BiuroTargowRepository biuroRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private TargiService service;
 
     @BeforeEach
     void setUp() {
-        service = new TargiService(targiRepository, biuroRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new TargiService(targiRepository, biuroRepository,
+                new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static BiuroTargow biuro(Long id) {
@@ -121,5 +135,38 @@ class TargiServiceTest {
         assertThatThrownBy(() -> service.findById(99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Nie znaleziono: Targi o id 99");
+    }
+
+    @Test
+    void zapis_rolaKsiegowosc_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+        TargiRequest request = new TargiRequest(
+                "Targi Pracy 2027",
+                LocalDate.of(2027, 4, 15),
+                LocalDate.of(2027, 4, 17),
+                1L);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(1L, request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.delete(1L))
+                .isInstanceOf(ForbiddenException.class);
+        verify(targiRepository, never()).save(any());
+        verify(targiRepository, never()).delete(any());
+    }
+
+    @Test
+    void zapis_rolaDostawca_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 4L));
+        TargiRequest request = new TargiRequest(
+                "Targi Pracy 2027",
+                LocalDate.of(2027, 4, 15),
+                LocalDate.of(2027, 4, 17),
+                1L);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        verify(targiRepository, never()).save(any());
     }
 }

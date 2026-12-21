@@ -7,13 +7,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.targi.TargiRepository;
 import pl.agh.edu.targi.umowa.UmowaRepository;
 
@@ -32,20 +38,28 @@ class BiuroTargowServiceTest {
     @Mock
     private UmowaRepository umowaRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private BiuroTargowService service;
     private BiuroTargow biuro;
 
     @BeforeEach
     void setUp() {
-        service = new BiuroTargowService(biuroRepository, firmaRepository, targiRepository, umowaRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new BiuroTargowService(biuroRepository, firmaRepository, targiRepository, umowaRepository,
+                new UprawnieniaService(aktualnyUzytkownik));
         biuro = new BiuroTargow("Biuro Targów Kraków", "1111111111", new Adres("ul. Targowa 5", "31-100", "Kraków"),
                 "Ewa Lis", "biuro@targi.pl");
         ReflectionTestUtils.setField(biuro, "id", 3L);
-        when(biuroRepository.findById(3L)).thenReturn(Optional.of(biuro));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     @Test
     void delete_biuroOrganizujaceTargi_rzucaBusinessRuleException() {
+        when(biuroRepository.findById(3L)).thenReturn(Optional.of(biuro));
         when(targiRepository.existsByBiuroId(3L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.delete(3L))
@@ -56,6 +70,7 @@ class BiuroTargowServiceTest {
 
     @Test
     void delete_biuroZUmowami_rzucaBusinessRuleException() {
+        when(biuroRepository.findById(3L)).thenReturn(Optional.of(biuro));
         when(targiRepository.existsByBiuroId(3L)).thenReturn(false);
         when(umowaRepository.existsByBiuroId(3L)).thenReturn(true);
 
@@ -67,11 +82,21 @@ class BiuroTargowServiceTest {
 
     @Test
     void delete_biuroBezPowiazan_usuwaBiuro() {
+        when(biuroRepository.findById(3L)).thenReturn(Optional.of(biuro));
         when(targiRepository.existsByBiuroId(3L)).thenReturn(false);
         when(umowaRepository.existsByBiuroId(3L)).thenReturn(false);
 
         service.delete(3L);
 
         verify(biuroRepository).delete(biuro);
+    }
+
+    @Test
+    void delete_rolaKsiegowosc_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+
+        assertThatThrownBy(() -> service.delete(3L))
+                .isInstanceOf(ForbiddenException.class);
+        verify(biuroRepository, never()).delete(any());
     }
 }

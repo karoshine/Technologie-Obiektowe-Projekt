@@ -8,13 +8,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.zamowienie.ZamowienieStoiskaRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,11 +37,19 @@ class DostawcaUslugServiceTest {
     @Mock
     private ZamowienieStoiskaRepository zamowienieStoiskaRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private DostawcaUslugService service;
 
     @BeforeEach
     void setUp() {
-        service = new DostawcaUslugService(dostawcaRepository, firmaRepository, zamowienieStoiskaRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new DostawcaUslugService(dostawcaRepository, firmaRepository, zamowienieStoiskaRepository,
+                new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static DostawcaUslug dostawca(Long id) {
@@ -89,5 +103,16 @@ class DostawcaUslugServiceTest {
         service.delete(4L);
 
         verify(dostawcaRepository).delete(dostawca);
+    }
+
+    @Test
+    void create_rolaDostawca_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 4L));
+        DostawcaRequest request = new DostawcaRequest("Budex", "3333333333", ADRES, "Anna Kowalska",
+                "biuro@budex.pl", RodzajUslugi.ZABUDOWA);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        verify(dostawcaRepository, never()).save(any());
     }
 }

@@ -8,14 +8,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.zamowienie.ZamowienieStoiskaRepository;
 
@@ -28,11 +36,19 @@ class PozycjaCennikaServiceTest {
     @Mock
     private ZamowienieStoiskaRepository zamowienieStoiskaRepository;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private PozycjaCennikaService service;
 
     @BeforeEach
     void setUp() {
-        service = new PozycjaCennikaService(repository, zamowienieStoiskaRepository);
+        aktualnyUzytkownik = new AktualnyUzytkownik();
+        service = new PozycjaCennikaService(repository, zamowienieStoiskaRepository,
+                new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static PozycjaCennika pozycja(Long id, TypStoiska typ, Strefa strefa, String cena) {
@@ -144,5 +160,46 @@ class PozycjaCennikaServiceTest {
         service.delete(1L);
 
         verify(repository).delete(istniejaca);
+    }
+
+    @Test
+    void zapis_rolaKsiegowosc_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+        PozycjaCennikaRequest request = new PozycjaCennikaRequest(
+                TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                Strefa.PAWILON_CENTRALNY,
+                new BigDecimal("600.00"));
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(1L, request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.delete(1L))
+                .isInstanceOf(ForbiddenException.class);
+        verify(repository, never()).save(any());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    void zapis_rolaDostawca_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 4L));
+        PozycjaCennikaRequest request = new PozycjaCennikaRequest(
+                TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                Strefa.PAWILON_CENTRALNY,
+                new BigDecimal("600.00"));
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void findAll_rolaDostawca_dozwolony() {
+        PozycjaCennika encja = pozycja(
+                1L, TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA, Strefa.PAWILON_CENTRALNY, "600.00");
+        when(repository.findAll(any(Sort.class))).thenReturn(List.of(encja));
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 4L));
+
+        assertThat(service.findAll()).hasSize(1);
     }
 }

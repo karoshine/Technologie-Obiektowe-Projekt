@@ -9,13 +9,19 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import pl.agh.edu.targi.auth.AktualnyUzytkownik;
+import pl.agh.edu.targi.auth.KontekstUzytkownika;
+import pl.agh.edu.targi.auth.RolaUzytkownika;
+import pl.agh.edu.targi.auth.UprawnieniaService;
 import pl.agh.edu.targi.common.BusinessRuleException;
+import pl.agh.edu.targi.common.ForbiddenException;
 import pl.agh.edu.targi.common.NotFoundException;
 import pl.agh.edu.targi.firma.Adres;
 import pl.agh.edu.targi.firma.BiuroTargow;
@@ -49,17 +55,25 @@ class UmowaServiceTest {
     @Mock
     private NumerUmowyGenerator numerGenerator;
 
+    private AktualnyUzytkownik aktualnyUzytkownik;
     private UmowaService service;
 
     @BeforeEach
     void setUp() {
+        aktualnyUzytkownik = new AktualnyUzytkownik();
         service = new UmowaService(
                 umowaRepository,
                 klientRepository,
                 biuroRepository,
                 targiRepository,
                 zamowienieRepository,
-                numerGenerator);
+                numerGenerator,
+                new UprawnieniaService(aktualnyUzytkownik));
+    }
+
+    @AfterEach
+    void tearDown() {
+        aktualnyUzytkownik.wyczysc();
     }
 
     private static FirmaKlient klient(Long id) {
@@ -181,5 +195,29 @@ class UmowaServiceTest {
         service.delete(10L);
 
         verify(umowaRepository).delete(istniejaca);
+    }
+
+    @Test
+    void zapis_rolaKsiegowosc_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.KSIEGOWOSC, null));
+        UmowaRequest request = new UmowaRequest(DATA_ZAWARCIA, 1L, 2L, 3L);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(10L, request))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.delete(10L))
+                .isInstanceOf(ForbiddenException.class);
+        verify(umowaRepository, never()).save(any());
+        verify(umowaRepository, never()).delete(any());
+    }
+
+    @Test
+    void zapis_rolaDostawca_rzucaForbiddenException() {
+        aktualnyUzytkownik.ustaw(new KontekstUzytkownika(RolaUzytkownika.DOSTAWCA, 4L));
+
+        assertThatThrownBy(() -> service.create(new UmowaRequest(DATA_ZAWARCIA, 1L, 2L, 3L)))
+                .isInstanceOf(ForbiddenException.class);
+        verify(umowaRepository, never()).save(any());
     }
 }
