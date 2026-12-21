@@ -46,6 +46,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void forbiddenException_zwraca403ZKomunikatem() throws Exception {
+        mockMvc.perform(get("/test/forbidden"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.komunikat").value("Brak uprawnień do wykonania tej operacji"))
+                .andExpect(jsonPath("$.szczegoly").isEmpty());
+    }
+
+    @Test
     void niepoprawneDane_zwraca400ZListaBledowPol() throws Exception {
         mockMvc.perform(post("/test/walidacja")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -80,6 +89,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/business-rule")
         void businessRule() {
             throw new BusinessRuleException("NIP jest już zajęty");
+        }
+
+        @GetMapping("/test/forbidden")
+        void forbidden() {
+            throw new ForbiddenException("Brak uprawnień do wykonania tej operacji");
         }
 
         @PostMapping("/test/walidacja")

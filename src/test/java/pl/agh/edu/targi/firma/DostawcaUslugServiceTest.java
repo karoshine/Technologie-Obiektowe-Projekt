@@ -58,6 +58,18 @@ class DostawcaUslugServiceTest {
     }
 
     @Test
+    void create_dostawcaUslugiDodatkowej_zapisujeNowyRodzajUslugi() {
+        when(firmaRepository.existsByNip("4444444444")).thenReturn(false);
+        when(dostawcaRepository.save(any(DostawcaUslug.class))).thenAnswer(wywolanie -> wywolanie.getArgument(0));
+        DostawcaRequest request = new DostawcaRequest("ElektroMedia", "4444444444", ADRES, "Marek Kowal",
+                "kontakt@elektromedia.pl", RodzajUslugi.MEDIA);
+
+        DostawcaResponse wynik = service.create(request);
+
+        assertThat(wynik.rodzajUslugi()).isEqualTo(RodzajUslugi.MEDIA);
+    }
+
+    @Test
     void delete_dostawcaPrzypisanyDoZamowienia_rzucaBusinessRuleException() {
         when(dostawcaRepository.findById(4L)).thenReturn(Optional.of(dostawca(4L)));
         when(zamowienieStoiskaRepository.existsByWykonawcaId(4L)).thenReturn(true);

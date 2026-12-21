@@ -119,6 +119,30 @@ class ZamowienieServiceTest {
     }
 
     @Test
+    void create_stoiskoZabudowaneZWykonawcaInnejUslugi_rzucaBusinessRuleException() {
+        Adres adres = new Adres("ul. Krótka 2", "30-002", "Kraków");
+        DostawcaUslug dostawcaMediow = new DostawcaUslug("ElektroMedia", "4444444444", adres, "Marek Kowal",
+                "kontakt@elektromedia.pl", RodzajUslugi.MEDIA);
+        ReflectionTestUtils.setField(dostawcaMediow, "id", 4L);
+
+        when(numerGenerator.nastepnyNumer(DATA_ZLOZENIA)).thenReturn("ZAM/2027/0001");
+        when(umowaRepository.findById(1L)).thenReturn(Optional.of(umowa(1L)));
+        when(pozycjaCennikaRepository.findById(2L))
+                .thenReturn(Optional.of(pozycja(2L, TypStoiska.STOISKO_ZABUDOWANE_PRZEZ_ORGANIZATORA,
+                        new BigDecimal("600.00"))));
+        when(dostawcaUslugRepository.findById(4L)).thenReturn(Optional.of(dostawcaMediow));
+
+        ZamowienieStoiskaRequest request = new ZamowienieStoiskaRequest(
+                DATA_ZLOZENIA, 1L, new BigDecimal("24.00"), 2L, 4L);
+
+        assertThatThrownBy(() -> service.create(request))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("ZABUDOWA");
+        verify(zamowienieStoiskaRepository, never()).save(any());
+        verify(naleznoscRepository, never()).save(any());
+    }
+
+    @Test
     void create_wlasnaZabudowaZWykonawca_rzucaBusinessRuleException() {
         when(numerGenerator.nastepnyNumer(DATA_ZLOZENIA)).thenReturn("ZAM/2027/0001");
         when(umowaRepository.findById(1L)).thenReturn(Optional.of(umowa(1L)));

@@ -10,3 +10,4 @@
 | `m1-csv` | `m1` | Etap 2D: generyczny eksport i import CSV wszystkich zbiorów oraz ładowanie danych przykładowych przy starcie | Osoba D |
 | `m1-domkniecie` | `m1` | Etap 3: domknięcie m1 (diagram modelu, uzupełnienie dokumentacji i opisów commitów, weryfikacja) | Szymon (integrator) |
 | `m1-frontend` | `m1` | Panel użytkownika: statyczny frontend do wprowadzania, odczytu, edycji i usuwania danych przez REST API | Szymon |
+| `m2` | `main` | Kamień milowy m2: rozszerzenie modelu o usługi dodatkowe, księgowość i uprawnienia oraz integracja gałęzi roboczych m2 | zespół / integrator |
