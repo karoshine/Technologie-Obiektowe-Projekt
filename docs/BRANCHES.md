@@ -13,3 +13,4 @@
 | `m2` | `main` | Kamień milowy m2: rozszerzenie modelu o usługi dodatkowe, księgowość i uprawnienia oraz integracja gałęzi roboczych m2 | zespół / integrator |
 | `m2-uprawnienia-auth` | `m2` | Etap 2A: role użytkowników, interceptor nagłówków, przełączanie profilu i kontrola dostępu w API | Osoba A |
 | `m2-uslugi-cennik` | `m2` | Etap 2B: filtr dostawców po rodzaju usługi oraz CRUD cennika usług dodatkowych | Osoba B |
+| `m2-zamowienia-uslug` | `m2` | Etap 2C: CRUD zamówień usług dodatkowych z regułami domenowymi i cyklem należności oraz zbiorczy widok wszystkich zamówień | Osoba C |

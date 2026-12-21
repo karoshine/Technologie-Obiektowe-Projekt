@@ -399,3 +399,35 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 - `docs/DOKUMENTACJA.md`: nowa sekcja „Osoba B: dostawcy usług dodatkowych i cennik usług (m2, etap 2B)" z opisem klas, powiązań i mechanizmów obiektowych oraz uzasadnieniem decyzji projektowych (przeciążenie zamiast zmiany `AbstractFirmaService`, kolejność filtrów, wspólna reguła zaokrąglania cen z cennikiem stoisk).
 - `docs/DOKUMENTACJA.md`: sześć nowych wierszy w tabeli „Realizacja funkcji m2" (filtr dostawców, obie blokady usuwania, CRUD cennika usług, unikalny kod i skala ceny, ograniczenie zapisu do roli `BIURO`).
 - `docs/COMMITS.md`: szczegółowe opisy wszystkich 4 commitów na gałęzi `m2-uslugi-cennik`.
+
+
+## Gałąź `m2-zamowienia-uslug`
+
+### Etap 2C: zamówienia usług dodatkowych i zbiorczy widok zamówień
+
+#### `feat(zamowienie): add service order DTOs and ZamowienieUslugiService with domain rules`
+
+- `docs/BRANCHES.md`: dopisany wiersz dla gałęzi `m2-zamowienia-uslug` (utworzonej z `m2` po scaleniu etapu 2B).
+- `ZamowienieUslugiRequest`: rekord wejściowy z walidacją Bean Validation (`dataZlozenia`, `umowaId`, `pozycjaCennikaUslugId`, `wykonawcaId` `@NotNull`, `ilosc` większa od 0, `szczegoly` max 1000).
+- `ZamowienieUslugiResponse`: rekord wyjściowy z danymi umowy, pozycji cennika i wykonawcy oraz kwotą z `obliczKwote()`; metoda fabryczna `from(ZamowienieUslugi)`.
+- `ZamowienieUslugiService`: `findAll(umowaId)`, `findById`, `create`, `createWithNumer`, `update` i `delete`. Reguły domenowe: umowa musi mieć zamówienie stoiska, usługi wymagające zabudowy organizatora wymagają stoiska zabudowanego przez organizatora, rodzaj wykonawcy musi zgadzać się z rodzajem pozycji, jednostki całkowite nie przyjmują ilości ułamkowych, ilość jest normalizowana do skali 2 (`HALF_UP`) i musi być dodatnia, a pozycje z `wymagaSzczegolow` wymagają niepustych szczegółów.
+- `ZamowienieUslugiService`: cykl życia należności jak przy stoiskach (utworzenie `NIEOPLACONA` z terminem 14 dni, przeliczenie kwoty przy aktualizacji, usunięcie razem z zamówieniem, blokada dla `OPLACONA`); zapis wymaga roli `BIURO`, dostawca widzi tylko własne zamówienia, a cudze kończą się `403`.
+- testy: `ZamowienieUslugiServiceTest` (Mockito, 23 przypadki) — każda reguła domenowa, `404` dla brakujących obiektów, `403` dla roli `KSIEGOWOSC` i cudzego zamówienia dostawcy, ułamkowa ilość dla jednostki `M`, duplikat numeru w `createWithNumer`, przeliczanie i usuwanie nieopłaconej należności oraz blokada opłaconej.
+
+#### `feat(zamowienie): add REST controller for additional service orders with tests`
+
+- `ZamowienieUslugiController`: REST CRUD pod `/api/zamowienia-uslug` — `GET` z opcjonalnym `?umowaId=`, `GET /{id}`, `POST` (`201`), `PUT /{id}`, `DELETE /{id}` (`204`); walidacja żądań przez `@Valid`, w sygnaturach wyłącznie rekordy DTO.
+- testy: `ZamowienieUslugiControllerTest` (`@WebMvcTest`, 9 przypadków) — lista bez filtra i z `umowaId`, `404` dla nieistniejącego zamówienia, `403` dla cudzego zamówienia, `400` dla niedodatniej ilości i braku `wykonawcaId`, `201` dla poprawnego żądania, `409` dla naruszenia reguły biznesowej oraz `204` przy usunięciu.
+
+#### `feat(zamowienie): add polymorphic combined orders endpoint with role filtering`
+
+- `ZamowienieZbiorczeResponse`: wspólny rekord dla zamówień obu typów (`typ` `STOISKO` albo `USLUGA`, opis, nazwa klienta, wykonawca, rodzaj usługi, kwota, status należności).
+- `ZamowienieZbiorczeService`: pobiera zamówienia z `ZamowienieRepository` (wszystkie albo wybranej umowy), rozpoznaje typ przez `instanceof` i liczy kwotę polimorficznym `obliczKwote()`; wynik filtruje przez `UprawnieniaService.czyWidziZamowienie`, a statusy należności pobiera jednym zapytaniem; dla roli `DOSTAWCA` należności nie są odczytywane (`statusNaleznosci` = `null`).
+- `ZamowienieZbiorczeController`: `GET /api/zamowienia` z opcjonalnym `?umowaId=`.
+- testy: `ZamowienieZbiorczeServiceTest` (Mockito, 5 przypadków — oba typy ze statusami, stoisko bez wykonawcy, widok `KSIEGOWOSC`, filtrowanie dla `DOSTAWCA` bez należności, filtr po umowie) oraz `ZamowienieZbiorczeControllerTest` (`@WebMvcTest`, 2 przypadki).
+
+#### `docs: document additional service orders and m2-zamowienia-uslug branch`
+
+- `docs/DOKUMENTACJA.md`: nowa sekcja „Osoba C: zamówienia usług dodatkowych i zbiorczy widok zamówień (m2, etap 2C)" z opisem klas, reguł domenowych i uzasadnieniem decyzji projektowych (cykl życia należności, kolejność walidacji i generowania numeru, rozpoznawanie typu przez `instanceof`, brak odczytu należności dla `DOSTAWCA`).
+- `docs/DOKUMENTACJA.md`: sześć nowych wierszy w tabeli „Realizacja funkcji m2" (CRUD zamówień usług, warunki zamówienia, ilość i szczegóły, cykl należności, uprawnienia, widok zbiorczy).
+- `docs/COMMITS.md`: szczegółowe opisy wszystkich 4 commitów na gałęzi `m2-zamowienia-uslug`.
