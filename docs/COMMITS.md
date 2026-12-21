@@ -368,3 +368,34 @@ Wpisy są pogrupowane według gałęzi i etapu, w kolejności commitów.
 
 - `docs/DOKUMENTACJA.md`: obsługa `IllegalArgumentException` (`400`), opis klas Etapu 2A, uzasadnienie decyzji projektowych, macierz uprawnień m2 oraz sekcja „Realizacja funkcji m2”.
 - `docs/COMMITS.md`: szczegółowe opisy wszystkich 5 commitów na gałęzi `m2-uprawnienia-auth`.
+
+
+## Gałąź `m2-uslugi-cennik`
+
+### Etap 2B: dostawcy usług dodatkowych i cennik usług
+
+#### `feat(firma): add supplier service-type filter and block deletion when used in service orders`
+
+- `docs/BRANCHES.md`: dopisany wiersz dla gałęzi `m2-uslugi-cennik` (utworzonej z `m2` po scaleniu etapu 2A).
+- `DostawcaUslugService`: przeciążona metoda `findAll(RodzajUslugi)` filtrująca dostawców przez `DostawcaUslugRepository.findByRodzajUslugi` i sortująca wynik po `id`; `null` oznacza brak filtra i wywołanie odziedziczonego `findAll()`, dzięki czemu zachowanie z m1 pozostaje bez zmian.
+- `DostawcaUslugService`: konstruktor przyjmuje dodatkowo `ZamowienieUslugiRepository`, a `sprawdzCzyMoznaUsunac` sprawdza teraz oba powiązania — zamówienie stoiska oraz zamówienie usługi dodatkowej (`existsByWykonawcaId`) — każde z osobnym komunikatem `409`.
+- `DostawcaUslugController`: `GET /api/dostawcy` przyjmuje opcjonalny parametr `?rodzajUslugi=` (`@RequestParam(required = false)`); błędna wartość enuma kończy się kodem `400` z domyślnej obsługi Springa.
+- testy: `DostawcaUslugServiceTest` rozszerzony do 7 przypadków — filtrowanie z filtrem i bez, odczyt słownika przez rolę `DOSTAWCA`, blokada usunięcia dostawcy powiązanego z zamówieniem usługi dodatkowej oraz zachowane przypadki z m1 i 2A.
+
+#### `feat(usluga): add service price list DTOs and PozycjaCennikaUslugService with tests`
+
+- `PozycjaCennikaUslugRequest`: rekord wejściowy z walidacją Bean Validation (`kod` `@NotBlank` max 40, `nazwa` `@NotBlank`, `rodzajUslugi` i `jednostka` `@NotNull`, `cenaJednostkowa` `@DecimalMin` większa od 0, `opisWymaganychSzczegolow` max 255).
+- `PozycjaCennikaUslugResponse`: rekord wyjściowy z metodą fabryczną `from(PozycjaCennikaUslug)`, dzięki czemu encja nie opuszcza warstwy serwisu.
+- `PozycjaCennikaUslugService`: `findAll(RodzajUslugi, Boolean)` z opcjonalnymi filtrami (pierwszy filtr trafia do zapytania pochodnego repozytorium, drugi dokładany strumieniem, wynik sortowany po `id`), `findById` z `404`, `create` i `update` z kontrolą unikalności `kod` (`409`) oraz normalizacją ceny do skali 2 `HALF_UP`, `delete` z blokadą pozycji użytej w zamówieniu usługi (`ZamowienieUslugiRepository.existsByPozycjaCennikaUslugId` → `409`); wszystkie operacje zapisu wywołują `UprawnieniaService.wymagajBiura()`.
+- testy: `PozycjaCennikaUslugServiceTest` (Mockito, 12 przypadków) — duplikat kodu, zaokrąglanie ceny przy tworzeniu i aktualizacji, `403` dla ról `KSIEGOWOSC` i `DOSTAWCA`, `404` dla nieistniejącego id, oba warianty filtrowania oraz blokada usunięcia użytej pozycji.
+
+#### `feat(usluga): add PozycjaCennikaUslugController with filtering and WebMvc tests`
+
+- `PozycjaCennikaUslugController`: REST CRUD pod `/api/cennik-uslug` — `GET` z opcjonalnymi filtrami `?rodzajUslugi=` i `?wymagaZabudowy=`, `GET /{id}`, `POST` (`201`), `PUT /{id}`, `DELETE /{id}` (`204`); walidacja żądań przez `@Valid`, brak encji w sygnaturach.
+- testy: `PozycjaCennikaUslugControllerTest` (`@WebMvcTest`, 10 przypadków) — lista z filtrami i bez, przekazanie parametrów do serwisu, `201` dla poprawnego żądania, `400` dla pustego kodu, niedodatniej ceny i nieznanej wartości `jednostka`, `409` dla duplikatu kodu, `404` dla nieistniejącego id, `204` przy usunięciu oraz `403` przy braku uprawnień.
+
+#### `docs: document additional services price list and m2-uslugi-cennik branch`
+
+- `docs/DOKUMENTACJA.md`: nowa sekcja „Osoba B: dostawcy usług dodatkowych i cennik usług (m2, etap 2B)" z opisem klas, powiązań i mechanizmów obiektowych oraz uzasadnieniem decyzji projektowych (przeciążenie zamiast zmiany `AbstractFirmaService`, kolejność filtrów, wspólna reguła zaokrąglania cen z cennikiem stoisk).
+- `docs/DOKUMENTACJA.md`: sześć nowych wierszy w tabeli „Realizacja funkcji m2" (filtr dostawców, obie blokady usuwania, CRUD cennika usług, unikalny kod i skala ceny, ograniczenie zapisu do roli `BIURO`).
+- `docs/COMMITS.md`: szczegółowe opisy wszystkich 4 commitów na gałęzi `m2-uslugi-cennik`.

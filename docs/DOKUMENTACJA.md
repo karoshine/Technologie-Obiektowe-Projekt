@@ -351,6 +351,24 @@ rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić
 | Raport umów (`/api/raporty/umowy`) | pełny odczyt | pełny odczyt | brak dostępu (`403`) |
 | Eksport / Import CSV (`/api/csv/**`) | pełny dostęp | brak dostępu (`403`) | brak dostępu (`403`) |
 
+### Osoba B: dostawcy usług dodatkowych i cennik usług (m2, etap 2B)
+
+| Klasa | Odpowiedzialność i powiązania | Mechanizmy |
+| --- | --- | --- |
+| `PozycjaCennikaUslugRequest` | dane wejściowe pozycji cennika usług (`kod` max 40, `nazwa`, `rodzajUslugi`, `jednostka`, `cenaJednostkowa > 0`, `wymagaZabudowyOrganizatora`, `wymagaSzczegolow`, `opisWymaganychSzczegolow` max 255) | `record`, Bean Validation |
+| `PozycjaCennikaUslugResponse` | odpowiedź API z kompletem pól pozycji cennika; metoda fabryczna `from(PozycjaCennikaUslug)` odwzorowuje encję w granicach transakcji serwisu | `record`, metoda fabryczna |
+| `PozycjaCennikaUslugService` | logika cennika usług dodatkowych: filtrowanie (`findAll(RodzajUslugi, Boolean)`), odczyt po id (`404`), tworzenie i aktualizacja z unikalnym `kod` (`409`) oraz normalizacją ceny do skali 2 `HALF_UP`, usuwanie z blokadą pozycji użytej w zamówieniu usługi (`409`); zapis wymaga roli `BIURO` | `@Service`, `@Transactional`, `UprawnieniaService`, `BigDecimal` |
+| `PozycjaCennikaUslugController` | REST CRUD pod `/api/cennik-uslug`: `GET` z opcjonalnymi filtrami `?rodzajUslugi=` i `?wymagaZabudowy=`, `GET /{id}`, `POST` (`201`), `PUT /{id}`, `DELETE /{id}` (`204`) | `@RestController`, `@Valid`, `@RequestParam` |
+| `DostawcaUslugService` (rozszerzenie z m1) | przeciążone `findAll(RodzajUslugi)` filtrujące dostawców po rodzaju usługi oraz rozszerzona reguła `sprawdzCzyMoznaUsunac` o sprawdzenie `ZamowienieUslugiRepository.existsByWykonawcaId` (`409`) | dziedziczenie po `AbstractFirmaService`, przeciążenie metody |
+| `DostawcaUslugController` (rozszerzenie z m1) | `GET /api/dostawcy` przyjmuje opcjonalny `?rodzajUslugi=`; brak parametru zachowuje dotychczasowe zachowanie z m1 | `@RequestParam(required = false)` |
+
+**Decyzje projektowe:**
+- Filtr dostawców zrealizowany jako przeciążenie `findAll(RodzajUslugi)` w `DostawcaUslugService`, a nie przez zmianę generycznego `AbstractFirmaService` — dzięki temu `FirmaKlientService` i `BiuroTargowService` pozostają nietknięte, a `GET /api/dostawcy` bez parametru działa dokładnie jak w m1.
+- W `PozycjaCennikaUslugService.findAll` pierwszy z podanych filtrów trafia do zapytania pochodnego repozytorium (`findByRodzajUslugi` albo `findByWymagaZabudowyOrganizatora`), a drugi jest dokładany strumieniem; wynik zawsze sortowany po `id`, żeby kolejność była identyczna niezależnie od wybranego wariantu zapytania.
+- `normalizujCene` powiela regułę z `PozycjaCennikaService` (skala 2, `RoundingMode.HALF_UP`, `409` dla wartości niedodatniej), aby oba cenniki liczyły grosze w ten sam sposób.
+- Cennik usług podlega tej samej regule z macierzy uprawnień co pozostałe słowniki: odczyt dla wszystkich ról, zapis wyłącznie dla `BIURO` (`UprawnieniaService.wymagajBiura` w `create`, `update`, `delete`).
+- Osobne komunikaty `409` przy usuwaniu dostawcy („zamówienia stoiska" vs „zamówienia usługi dodatkowej") pozwalają od razu rozpoznać, które powiązanie blokuje operację.
+
 ## Realizacja funkcji m1
 
 | Funkcja m1 | Klasy i metody |
@@ -384,6 +402,12 @@ rodzaj usługi, status należności) są wpisane w `app.js` i trzeba je zmienić
 | Filtrowanie zamówień stoisk dla dostawcy i blokada dostępu do cudzych (`403`) | `ZamowienieStoiskaService.findAll` (`findByWykonawcaId`), `ZamowienieStoiskaService.findById` → `UprawnieniaService.wymagajOdczytuZamowienia` |
 | Dostęp do należności i raportu umów wyłącznie dla `BIURO` i `KSIEGOWOSC` (`403` dla `DOSTAWCA`) | `UprawnieniaService.wymagajBiuraLubKsiegowosci` w `NaleznoscService` (`findAll`, `findById`, `oplac`, `zmienTermin`) i `RaportService.raportUmow` |
 | Ograniczenie eksportu i importu CSV (`/api/csv/**`) wyłącznie do roli `BIURO` | `CsvController` (`pobierzZbior`, `wgrajZbior`, `eksportujWszystko`, `importujWszystko`) → `UprawnieniaService.wymagajBiura` |
+| Filtrowanie dostawców po rodzaju usługi (`GET /api/dostawcy?rodzajUslugi=`) | `DostawcaUslugController.findAll` → `DostawcaUslugService.findAll(RodzajUslugi)` → `DostawcaUslugRepository.findByRodzajUslugi` |
+| Blokada usunięcia dostawcy będącego wykonawcą usługi dodatkowej | `DostawcaUslugService.sprawdzCzyMoznaUsunac` → `ZamowienieUslugiRepository.existsByWykonawcaId` |
+| CRUD cennika usług dodatkowych (`/api/cennik-uslug`) z filtrami `?rodzajUslugi=` i `?wymagaZabudowy=` | `PozycjaCennikaUslugController` → `PozycjaCennikaUslugService` (`findAll`, `findById`, `create`, `update`, `delete`) → `PozycjaCennikaUslugRepository` |
+| Unikalny kod pozycji cennika usług i cena w skali 2 (`HALF_UP`) | `PozycjaCennikaUslugService.create`, `update` (`PozycjaCennikaUslugRepository.findByKod`, `normalizujCene`) |
+| Blokada usunięcia pozycji cennika usług użytej w zamówieniu usługi | `PozycjaCennikaUslugService.delete` → `ZamowienieUslugiRepository.existsByPozycjaCennikaUslugId` |
+| Ograniczenie zapisu cennika usług dodatkowych do roli `BIURO` | `PozycjaCennikaUslugService` (`create`, `update`, `delete`) → `UprawnieniaService.wymagajBiura` |
 
 ## Schemat bazy
 
